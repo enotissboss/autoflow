@@ -60,7 +60,7 @@ def _service(
     box.decrypt.return_value = data
     checker = MagicMock()
     service = CredentialService(
-        repo, box, default_credential_types(), checker, sheets or MagicMock(), *[MagicMock()] * 6
+        repo, box, default_credential_types(), checker, sheets or MagicMock(), *[MagicMock()] * 7
     )
     return service, repo, checker
 

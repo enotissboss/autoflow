@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "type": "schedule.daily",
+      "version": 2,
+      "title": "Каждый день в 10:00",
+      "ui": { "x": 0, "y": 0 },
+      "settings": { "times": ["10:00"], "timezone": "Europe/Moscow" }
+    },
+    {
+      "id": "n2",
+      "type": "telegram.read_history",
+      "version": 1,
+      "title": "Сообщения «Время сделки 2.0» за 2 дня",
+      "ui": { "x": 0, "y": 140 },
+      "settings": { "chat": "Время сделки 2.0", "hours": 48, "limit": 2000, "only_text": true }
+    },
+    {
+      "id": "n3",
+      "type": "data.find_keywords",
+      "version": 1,
+      "title": "Отчёты за вчера",
+      "ui": { "x": 0, "y": 280 },
+      "settings": {
+        "items": "{{ n2.messages }}",
+        "field": "text",
+        "date": "yesterday",
+        "utc_offset": 3,
+        "rules": [
+          {
+            "name": "КБ Время сделки",
+            "keywords": "кб время сделки, в очереди, в кассе; время сделки, в очереди, в кассе, этаж; время сделки, в очереди, в кассе, киты",
+            "required": true
+          },
+          {
+            "name": "Время сделки ОБМ",
+            "keywords": "время сделки обм, ожидание, касса отправка",
+            "required": true
+          },
+          {
+            "name": "Ошибки в заводках",
+            "keywords": "ошибки в заводках, всего клиентов",
+            "required": true
+          },
+          {
+            "name": "АР",
+            "keywords": "время сделки:, город: москва, всего клиентов; время сделки, город: москва, всего клиентов",
+            "required": true
+          },
+          {
+            "name": "Новосибирск",
+            "keywords": "новосибирск, время сделки обменник, время сделки кб",
+            "required": true
+          },
+          {
+            "name": "Краснодар",
+            "keywords": "краснодар, автообменник, всего клиентов; краснодар, обм, всего клиентов; краснодар, ожидание, касса отправка, всего клиентов",
+            "required": true
+          },
+          {
+            "name": "Анализ по бирже",
+            "keywords": "анализ по бирже, всего обслужено клиентов; анализ по бирже, фактически произведено операций; анализ по бирже, фокус очередь",
+            "required": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "n4",
+      "type": "telegram.set_reaction",
+      "version": 1,
+      "title": "👍 на найденные отчёты",
+      "ui": { "x": -180, "y": 440 },
+      "settings": { "chat_id": "Время сделки 2.0", "message_ids": "{{ n3.message_ids }}", "emoji": "👍" }
+    },
+    {
+      "id": "n5",
+      "type": "telegram.send_message",
+      "version": 1,
+      "title": "Каких отчётов нет",
+      "ui": { "x": 180, "y": 440 },
+      "settings": {
+        "to": "chat",
+        "chat_id": "me",
+        "text": "❌ control001: за {{ n3.date }} в «Время сделки 2.0» нет отчётов: {{ n3.missing_text }}"
+      }
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "n1", "source_port": "default", "target": "n2" },
+    { "id": "e2", "source": "n2", "source_port": "default", "target": "n3" },
+    { "id": "e3", "source": "n3", "source_port": "all", "target": "n4" },
+    { "id": "e4", "source": "n3", "source_port": "missing", "target": "n4" },
+    { "id": "e5", "source": "n3", "source_port": "missing", "target": "n5" }
+  ]
+}

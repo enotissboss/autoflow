@@ -9,6 +9,7 @@ import builtins
 import copy
 import functools
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -19,6 +20,7 @@ from uuid import UUID
 from pydantic import BaseModel as PydanticBaseModel
 from pydantic import ConfigDict, Field, ValidationError
 
+from allautimize.application.blocks.history import summarize
 from allautimize.application.models.app.browser import BrowserOutcome, BrowserStep
 from allautimize.application.models.app.crypto import AssetSpec, Network, Transfer, TxInfo
 from allautimize.application.models.app.graph import DEFAULT_PORT
@@ -94,6 +96,8 @@ class TriggerKind(StrEnum):
     EMAIL = "email"
     #: A check of a source by a timer («Ждать перевод»): no event, the block asks the source.
     POLL = "poll"
+    #: Started by another automation («Запустить для каждого», TZ-aurora, этап 8).
+    CALL = "call"
 
 
 #: str: Port of a block that ends the whole run successfully («Завершить»): the steps left are
@@ -204,8 +208,10 @@ class TelegramClient(Protocol):
         text: str,
         reply_to_message_id: int | None = None,
         buttons: list[tuple[str, str]] | None = None,
+        thread_id: int | None = None,
     ) -> int:
-        """Send a plain text message; ``buttons`` — (text, callback data) under the message.
+        """Send a plain text message; ``buttons`` — (text, callback data) under the message,
+        ``thread_id`` — a topic of a supergroup.
 
         Returns:
             Id of the sent message.
@@ -216,7 +222,13 @@ class TelegramClient(Protocol):
         """
         ...
 
-    async def send_photo(self, chat_id: int | str, photo: str | bytes, caption: str = "") -> int:
+    async def send_photo(
+        self,
+        chat_id: int | str,
+        photo: str | bytes,
+        caption: str = "",
+        thread_id: int | None = None,
+    ) -> int:
         """Send a photo by its ``file_id``, or a JPEG file (a screenshot of a run).
 
         Returns:
@@ -283,6 +295,66 @@ class TelegramClient(Protocol):
         """
         ...
 
+    async def history(
+        self,
+        chat_id: int | str,
+        since: datetime,
+        limit: int,
+        until: datetime | None = None,
+        thread_id: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Messages of a chat newer than ``since``, newest first (Bot API shape).
+
+        Only an account reads history: a bot sees only new messages.
+
+        Args:
+            chat_id: Id, ``@username`` or exact title of the chat.
+            since: Oldest moment (inclusive).
+            limit: Most messages.
+            until: Newest moment (exclusive); ``None`` — now.
+            thread_id: Only a topic of a forum or the thread of a channel post (0 — all).
+
+        Raises:
+            FatalError: A bot, or no such chat.
+            RetryableError: Telegram is unavailable.
+        """
+        ...
+
+    async def ring(self, person: int | str, seconds: int) -> bool:
+        """Ring a person and hang up, no conversation (TZ-aurora, этап 13); whether they picked up.
+
+        Only an account calls.
+
+        Raises:
+            FatalError: A bot, no such person, calls forbidden, too many calls.
+            RetryableError: Telegram is unavailable.
+        """
+        ...
+
+    async def chat_members(self, chat_id: int | str, limit: int) -> list[dict[str, Any]]:
+        """Members of a group (Bot API ``User`` each, ``is_bot`` too), at most ``limit``.
+
+        Only an account lists members: a bot sees only the administrators.
+
+        Raises:
+            FatalError: A bot, no such chat, or the members of the group are hidden.
+            RetryableError: Telegram is unavailable.
+        """
+        ...
+
+    async def message_chain(
+        self, chat_id: int | str, message_id: int, depth: int = 0
+    ) -> list[dict[str, Any]]:
+        """A message by id and the messages it answers, up to ``depth`` of them (Bot API shape).
+
+        Only an account reads a message by id. Empty — no such message.
+
+        Raises:
+            FatalError: A bot, or no such chat.
+            RetryableError: Telegram is unavailable.
+        """
+        ...
+
 
 @dataclass(frozen=True)
 class AiReply:
@@ -304,8 +376,10 @@ class AiReply:
 class AiClient(Protocol):
     """AI (OpenRouter key of the user), as blocks see it. Limited per user and day (Р13)."""
 
-    async def ask(self, model: str, system: str, prompt: str, image: bytes | None) -> AiReply:
-        """Ask a model; ``image`` is a JPEG photo to look at.
+    async def ask(
+        self, model: str, system: str, prompt: str, image: bytes | list[bytes] | None
+    ) -> AiReply:
+        """Ask a model; ``image`` is a photo (JPEG, PNG, WebP) or several to look at.
 
         Raises:
             RetryableError: The AI is unavailable or asks to wait.
@@ -374,6 +448,26 @@ class ValuesStore(Protocol):
         Raises:
             FatalError: The remembered value is not a number.
         """
+        ...
+
+    async def get_data(self, key: str) -> Any | None:
+        """Data of a key (a list, a record); ``None`` — nothing, or its time is out."""
+        ...
+
+    async def update_data(
+        self, key: str, change: Callable[[Any | None], Any], ttl: timedelta | None
+    ) -> Any:
+        """Change the data of a key atomically (old → new); returns the new data.
+
+        Args:
+            key: Name of the key.
+            change: Old data (``None`` — nothing) → new data; may raise :class:`FatalError`.
+            ttl: How long the key is kept after the change (``None`` — forever).
+        """
+        ...
+
+    async def delete(self, key: str) -> bool:
+        """Forget a key; whether it was there."""
         ...
 
 
@@ -649,6 +743,32 @@ class ExecutionContext(Protocol):
         """State of the running node saved by an earlier run; ``None`` — never saved."""
         ...
 
+    async def keep_image(self, data: bytes) -> str:
+        """Keep a picture of this run (a page of a PDF, a frame of a video) for «ИИ: данные с фото».
+
+        Returns:
+            Reference ``shot:…`` that the photo fields take; it lives while the run goes on.
+
+        Raises:
+            FatalError: Pictures are not kept in this process.
+        """
+        ...
+
+    async def call_automation(self, automation_id: UUID, items: list[Any]) -> list[UUID]:
+        """Start a switched-on automation of the owner once per item (TZ-aurora, этап 8).
+
+        The automation must have the trigger «Вызвана из другой автоматизации»; its runs wait in
+        the queue of the owner like any others. A repeated step does not start them again.
+
+        Returns:
+            Ids of the started runs.
+
+        Raises:
+            FatalError: No such switched-on automation of the owner, no such trigger in it, the
+                automation itself, or the chain of calls is too deep.
+        """
+        ...
+
     def save_state(self, state: dict[str, Any]) -> None:
         """New state of the running node (JSON), e.g. a cursor of «only new since the last run».
 
@@ -826,6 +946,11 @@ class Block(ABC, Generic[SettingsT, OutputT]):
         retry: Retries after :class:`RetryableError`.
         item_template_fields: Settings fields with ``{{ item.… }}`` / ``{{ index }}`` of a list
             element: the engine leaves them to the block (``templates.ITEM_REFS``).
+        history_fields: Output paths the history keeps as they are after the run
+            (``found[].name``): decisions, ids, names from the settings. Not personal data
+            and not texts that came from outside: the rest is kept only as sizes.
+        advanced_fields: Optional settings most schemas do not need: the form hides them behind
+            «+ Добавить параметр» (``x-advanced`` in :meth:`settings_schema`).
     """
 
     type: ClassVar[str]
@@ -840,6 +965,8 @@ class Block(ABC, Generic[SettingsT, OutputT]):
     timeout: ClassVar[float] = 30.0
     retry: ClassVar[RetryPolicy] = RetryPolicy()
     item_template_fields: ClassVar[frozenset[str]] = frozenset()
+    history_fields: ClassVar[frozenset[str]] = frozenset()
+    advanced_fields: ClassVar[frozenset[str]] = frozenset()
 
     @abstractmethod
     async def run(self, settings: SettingsT, ctx: ExecutionContext) -> BlockResult[OutputT]:
@@ -896,9 +1023,21 @@ class Block(ABC, Generic[SettingsT, OutputT]):
         """
         return settings
 
+    def history_output(self, output: dict[str, Any]) -> dict[str, Any]:
+        """Output of a step as the history keeps it after the run is finished.
+
+        Only :attr:`history_fields` stay as they are; texts and lists become their sizes
+        (``blocks/history.py``). The full output lives only while the run goes on.
+        """
+        return summarize(output, self.history_fields)
+
     def settings_schema(self) -> dict[str, Any]:
         """JSON Schema of the settings form (built once per model, a copy is returned)."""
-        return copy.deepcopy(_json_schema(self.Settings, "validation"))
+        schema = copy.deepcopy(_json_schema(self.Settings, "validation"))
+        properties: dict[str, Any] = schema.get("properties", {})
+        for name in self.advanced_fields & properties.keys():
+            properties[name]["x-advanced"] = True
+        return schema
 
     def output_schema(self) -> dict[str, Any]:
         """JSON Schema of the output (built once per model, a copy is returned)."""
@@ -1003,6 +1142,11 @@ class WaitFor:
     #: timedelta | None: How often a poll (:attr:`TriggerKind.POLL`) checks its source;
     #: ``None`` — a wait for an event.
     check_every: timedelta | None = None
+    #: timedelta | None: «Если нет ответа — напомнить»: every so often :meth:`WaitBlock.remind`
+    #: is called while nothing came (TZ-controls, этап 6); ``None`` — no reminders.
+    remind_every: timedelta | None = None
+    #: int: How many reminders at most (within the deadline).
+    remind_times: int = 0
 
 
 class WaitBlock(Block[SettingsT, OutputT]):
@@ -1041,9 +1185,34 @@ class WaitBlock(Block[SettingsT, OutputT]):
     def on_event(self, settings: SettingsT, event: TriggerEvent) -> BlockResult[OutputT] | None:
         """Result of the node if the event fits it, else ``None``."""
 
+    async def remind(self, settings: SettingsT, ctx: ExecutionContext) -> None:
+        """«Если нет ответа — напомнить»: called every :attr:`WaitFor.remind_every` while the
+        run waits (``workers/wait_reminders.py``); a failed reminder does not end the wait.
+
+        Raises:
+            FatalError: The settings or the bot are wrong.
+            RetryableError: Telegram is unavailable.
+        """
+
     @abstractmethod
     def on_timeout(self, settings: SettingsT) -> BlockResult[OutputT]:
         """Result of the node when the time is out (port :data:`TIMEOUT_PORT`)."""
+
+    # ── waits that collect several answers («Вопросы с кнопками по списку», TZ-controls, этап 5) ──
+
+    #: bool: The wait collects answers (:meth:`on_answer`) in its row until :meth:`on_answers`
+    #: gives a result; the deadline gives :meth:`on_answers` with ``timed_out``.
+    collects_answers: ClassVar[bool] = False
+
+    def on_answer(self, settings: SettingsT, event: TriggerEvent) -> tuple[str, Any] | None:
+        """One answer of the event: (key, answer). The first answer of a key is kept."""
+        return None
+
+    def on_answers(
+        self, settings: SettingsT, answers: dict[str, Any], timed_out: bool
+    ) -> BlockResult[OutputT] | None:
+        """Result of the node from the answers so far; ``None`` — wait on."""
+        return None
 
     async def run(self, settings: SettingsT, ctx: ExecutionContext) -> BlockResult[OutputT]:
         """A waiting block is not called directly: the engine pauses the run."""

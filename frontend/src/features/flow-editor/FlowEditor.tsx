@@ -31,6 +31,7 @@ import type { DataEdgeType } from "./DataEdge";
 import { edgeFlow, nodeTakes } from "./edgeLabels";
 import { summaryOf } from "./blockMeta";
 import { applySplit } from "./splitNode";
+import { carrySettings, rewireEdges } from "./families";
 import { describeTemplateFor } from "./templates";
 import { EditorContext, type EditorContextValue, type NodeMark, type RunStatus } from "./EditorContext";
 import { useEditorSettings } from "./editorSettings";
@@ -70,6 +71,11 @@ export type FlowEditorHandle = {
   /** Заметка на холсте в центре видимой области. */
   addNote: () => void;
   updateSettings: (nodeId: string, settings: Record<string, unknown>) => void;
+  /**
+   * Другое действие семейства («Что сделать»): тип узла, общие настройки и подходящие связи остаются.
+   * `settings` — готовые настройки нового блока (условие → «Несколько условий»).
+   */
+  changeBlock: (nodeId: string, def: BlockDefinition, settings?: Record<string, unknown>) => void;
   /** Название блока от пользователя; пусто — название типа. */
   updateTitle: (nodeId: string, title: string) => void;
   deleteNode: (nodeId: string) => void;
@@ -351,6 +357,21 @@ export const FlowEditor = forwardRef<FlowEditorHandle, Props>(function FlowEdito
       },
       updateSettings: (nodeId, settings) =>
         setNodes((ns) => ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, settings } } : n))),
+      changeBlock: (nodeId, def, given) => {
+        const node = latest.current.nodes.find((n) => n.id === nodeId);
+        const from = node && blockOf(blockMap, node.data.blockType, node.data.version);
+        if (!node || !from) return;
+        const settings = given ?? carrySettings(from, node.data.settings, def);
+        const before = portsOf(from, node.data.settings);
+        setNodes((ns) =>
+          ns.map((n) =>
+            n.id === nodeId
+              ? { ...n, data: { ...n.data, blockType: def.type, version: def.version, settings } }
+              : n,
+          ),
+        );
+        setEdges((es) => rewireEdges(nodeId, es, before, portsOf(def, settings)));
+      },
       updateTitle: (nodeId, title) =>
         setNodes((ns) =>
           ns.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, title: title || undefined } } : n)),
@@ -453,6 +474,7 @@ export const FlowEditor = forwardRef<FlowEditorHandle, Props>(function FlowEdito
       },
     }),
     [
+      blockMap,
       createNode,
       createNote,
       screenToFlowPosition,

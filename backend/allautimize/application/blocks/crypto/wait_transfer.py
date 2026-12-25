@@ -101,6 +101,13 @@ class WaitTransfer(PollingWaitBlock[WaitTransferSettings, WaitTransferOutput]):
 
     type: ClassVar[str] = "crypto.wait_transfer"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "tolerance",
+            "since",
+            "check_every_minutes",
+        }
+    )
     title: ClassVar[str] = "Ждать перевод"
     description: ClassVar[str] = (
         "Ставит автоматизацию на паузу, пока на кошелёк не придёт перевод нужной суммы: "
@@ -112,6 +119,7 @@ class WaitTransfer(PollingWaitBlock[WaitTransferSettings, WaitTransferOutput]):
     )
     Settings = WaitTransferSettings
     Output = WaitTransferOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"asset", "hash", "time", "url"})
 
     async def wait_for(self, settings: WaitTransferSettings, ctx: ExecutionContext) -> WaitFor:
         """Check the address, the asset and the key now; then the run pauses.

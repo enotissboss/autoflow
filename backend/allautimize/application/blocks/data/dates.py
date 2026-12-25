@@ -111,12 +111,14 @@ class DateTimeBlock(DataBlock[DateTimeSettings, DateTimeOutput]):
 
     type: ClassVar[str] = "data.datetime"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"timezone"})
     title: ClassVar[str] = "Дата и время"
     description: ClassVar[str] = (
         "Текущая дата, прибавить или вычесть, разница двух дат, вид «23.10.2026»."
     )
     Settings = DateTimeSettings
     Output = DateTimeOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"date", "datetime_text", "iso", "time"})
 
     def __init__(self, now: Callable[[], datetime] | None = None) -> None:
         """Init.

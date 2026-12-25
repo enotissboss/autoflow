@@ -21,6 +21,7 @@ from allautimize.application.clients.telegram_user import (
     TelegramLogin,
     TelegramUserClient,
 )
+from allautimize.application.clients.tonapi import TonApiClient
 from allautimize.application.clients.tronscan import TronscanClient
 from allautimize.core.settings import settings
 
@@ -116,6 +117,11 @@ class ClientsProvider(Provider):
     def get_tronscan_client(self, http: ExplorersHttp) -> TronscanClient:
         """Tronscan (TRON) and the TronGrid view call."""
         return TronscanClient(ExplorerHttp(http, "Tronscan"), ExplorerHttp(http, "TronGrid"))
+
+    @provide(scope=Scope.APP)
+    def get_tonapi_client(self, http: ExplorersHttp) -> TonApiClient:
+        """TonAPI (TON)."""
+        return TonApiClient(ExplorerHttp(http, "TonAPI"))
 
     @provide(scope=Scope.APP)
     def get_etherscan_client(self, http: ExplorersHttp) -> EtherscanClient:

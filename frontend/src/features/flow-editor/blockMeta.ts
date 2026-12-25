@@ -54,6 +54,7 @@ const META: Record<string, Meta> = {
   "schedule.interval": m("start", "Каждые N мин", "trigger", ["регулярно", "периодически", "интервал"]),
   "telegram.reaction_received": m("start", "Реакция", "trigger", ["эмодзи", "лайк"]),
   "telegram.button_pressed": m("start", "Кнопка", "trigger", ["нажатие", "callback"]),
+  "flow.called": m("start", "Вызов из другой", "trigger", ["вызов", "по списку", "для каждого", "подпроцесс"]),
 
   "telegram.send_message": m("telegram", "Отправить", "action", ["написать", "ответить", "сообщение"]),
   "telegram.send_photo": m("telegram", "Фото", "action", ["картинка", "изображение"]),
@@ -61,7 +62,11 @@ const META: Record<string, Meta> = {
   "telegram.delete_message": m("telegram", "Удалить", "action", ["стереть", "убрать"]),
   "telegram.set_reaction": m("telegram", "Реакция", "action", ["эмодзи", "лайк", "отметить"]),
   "telegram.forward_message": m("telegram", "Переслать", "action", ["копировать", "переслать"]),
+  "telegram.read_history": m("telegram", "История чата", "action", ["сообщения", "за период", "отчёты", "аккаунт"]),
   "telegram.ask_buttons": m("telegram", "Вопрос с кнопками", "action", ["кнопки", "меню", "выбор"]),
+  "telegram.get_message": m("telegram", "Сообщение по ID", "action", ["ответ", "цепочка", "реплай", "аккаунт"]),
+  "telegram.chat_members": m("telegram", "Участники чата", "action", ["группа", "сотрудники", "кто в чате", "аккаунт"]),
+  "telegram.call": m("telegram", "Позвонить", "action", ["звонок", "прозвон", "разбудить", "дежурный", "аккаунт"]),
 
   "telegram.wait_message": m("wait", "Ждать ответ", "wait", ["ожидание", "ответ"]),
   "telegram.wait_reaction": m("wait", "Ждать реакцию", "wait", ["ожидание", "эмодзи"]),
@@ -70,6 +75,7 @@ const META: Record<string, Meta> = {
   "condition.text": m("conditions", "Сравнить текст", "condition", ["если", "содержит", "равно", "проверка"]),
   "condition.text_contains": m("conditions", "Текст содержит", "condition", ["если", "содержит", "проверка"]),
   "condition.message_content": m("conditions", "Что в сообщении", "condition", ["если", "фото", "тип"]),
+  "condition.date_in_text": m("conditions", "Дата в тексте", "condition", ["вчера", "сегодня", "дата", "отчёт"]),
   "condition.number": m("conditions", "Сравнить число", "condition", ["если", "больше", "меньше", "сумма"]),
   "condition.boolean": m("conditions", "Да или нет", "condition", ["если", "проверка", "флаг"]),
   "condition.time": m("conditions", "Время и день", "condition", ["если", "рабочее время", "выходные"]),
@@ -87,10 +93,14 @@ const META: Record<string, Meta> = {
   "data.text_transform": m("data", "Изменить текст", "data", ["заменить", "обрезать", "регистр"]),
   "data.split_text": m("data", "Разделить текст", "data", ["части", "разделитель"]),
   "data.extract": m("data", "Найти в тексте", "data", ["телефон", "email", "число", "ссылка"]),
+  "data.find_keywords": m("data", "Ключевые слова", "data", ["отчёт", "контроль", "наборы слов", "найти"]),
   "data.datetime": m("data", "Дата и время", "data", ["сегодня", "завтра", "дата"]),
   "data.random": m("data", "Случайное", "data", ["рандом", "жребий"]),
   "data.remember": m("data", "Запомнить", "data", ["счётчик", "хранить", "переменная"]),
   "data.recall": m("data", "Взять значение", "data", ["счётчик", "переменная"]),
+  "data.batch_add": m("data", "В пачку", "data", ["пачка", "копить", "сгруппировать", "одним сообщением"]),
+  "data.batch_take": m("data", "Забрать пачку", "data", ["пачка", "сводка", "одним сообщением"]),
+  "file.read_pdf": m("data", "Прочитать PDF", "data", ["pdf", "документ", "файл", "скан", "договор"]),
   "transform.filter_list": m("data", "Фильтр списка", "data", ["список", "отобрать", "фильтр", "меньше"]),
   "transform.format_list": m("data", "Текст по списку", "data", ["список", "строки", "сводка", "отчёт"]),
 
@@ -103,8 +113,10 @@ const META: Record<string, Meta> = {
   "ai.ask": m("ai", "Спросить ИИ", "ai", ["нейросеть", "gpt", "модель"]),
   "ai.classify": m("ai", "ИИ разложит", "ai", ["нейросеть", "категория", "вариант"]),
   "ai.extract": m("ai", "ИИ достанет поля", "ai", ["нейросеть", "поля", "извлечь"]),
+  "ai.read_video": m("ai", "Данные с видео", "ai", ["нейросеть", "кружок", "видео", "кадры"]),
 
   "flow.stop": m("service", "Стоп", "stop", ["завершить", "конец", "остановить"]),
+  "flow.run_for_each": m("service", "Для каждого", "action", ["цикл", "по списку", "каждому", "запустить автоматизацию"]),
 
   "email.received": m("start", "Письмо", "trigger", ["почта", "email", "входящее", "imap"]),
   "http.request": m("web", "HTTP-запрос", "action", ["api", "вебхук", "запрос", "сервис", "curl"]),
@@ -135,8 +147,61 @@ const META: Record<string, Meta> = {
   "notion.find_rows": m("crm", "Notion: найти", "action", ["ноушен", "база", "поиск"]),
   "notion.update_row": m("crm", "Notion: обновить", "action", ["ноушен", "база", "изменить"]),
   "notion.append_text": m("crm", "Notion: дописать", "action", ["ноушен", "страница", "текст"]),
-  "metrika.offline_conversion": m("crm", "Метрика: конверсия", "action", ["яндекс", "цель", "директ"]),
+  "metrika.offline_conversion": m("crm", "Конверсия", "action", ["яндекс", "метрика", "цель", "директ"]),
+  "metrika.report": m("crm", "Отчёт", "action", ["яндекс", "метрика", "визиты", "трафик", "источники"]),
 };
+
+/**
+ * Блоки, чьё название не говорит точно, что они делают («Пачка: положить», «Уже было?»): в палитре у них
+ * значок «i» и всплывающее описание, на холсте описание — в подсказке узла. Описание — из GET /blocks.
+ */
+const NEEDS_HINT = new Set([
+  "flow.called",
+  "flow.run_for_each",
+  "telegram.ask_buttons",
+  "telegram.get_message",
+  "telegram.call",
+  "telegram.read_history",
+  "condition.boolean",
+  "condition.all_any",
+  "condition.switch",
+  "condition.date_in_text",
+  "condition.message_content",
+  "condition.time",
+  "data.extract",
+  "data.find_keywords",
+  "data.datetime",
+  "data.random",
+  "data.remember",
+  "data.recall",
+  "data.batch_add",
+  "data.batch_take",
+  "store.seen",
+  "store.contains",
+  "store.list",
+  "store.object",
+  "list.changes",
+  "list.aggregate",
+  "list.compare",
+  "list.unique",
+  "transform.format_list",
+  "file.read_pdf",
+  "ai.classify",
+  "ai.extract",
+  "ai.read_photo",
+  "ai.read_video",
+  "crypto.transfers",
+  "crypto.wallet_check",
+  "crypto.match_address",
+  "browser.actions",
+  "metrika.report",
+  "metrika.offline_conversion",
+]);
+
+/** Описание для всплывающей подсказки; пусто — название блока говорит само за себя. */
+export function hintOf(def: Pick<BlockDefinition, "type" | "description">): string {
+  return NEEDS_HINT.has(def.type) ? (def.description ?? "").trim() : "";
+}
 
 /** Старые блоки: работают в старых схемах, но в палитре их нет (есть замена). */
 export const HIDDEN_IN_PALETTE = new Set(["condition.text_contains"]);
@@ -291,9 +356,18 @@ const SUMMARIES: Record<string, Summary> = {
     );
   },
   "condition.message_content": (s) =>
-    ({ text: "Только текст?", photo: "Есть фото?", photo_with_caption: "Фото с подписью?" })[
-      String(s.expected)
-    ] ?? "",
+    (
+      {
+        text: "Только текст?",
+        photo: "Есть фото?",
+        photo_with_caption: "Фото с подписью?",
+        video_note: "Кружок?",
+        video: "Видео?",
+        animation: "Гифка?",
+        voice: "Голосовое?",
+        document: "Файл?",
+      } as Record<string, string>
+    )[String(s.expected)] ?? "",
   "condition.number": (s, c) => {
     const op = NUMBER_OPS[String(s.operator)] ?? "";
     const range =
@@ -414,9 +488,64 @@ const SUMMARIES: Record<string, Summary> = {
   "crypto.transaction": (s, c) => plain(s.tx_hash, c),
   "crypto.wallet_check": (s, c) =>
     join(wallets(s, c), s.check === "usdt_blacklist" ? "блокировка USDT" : "мультисиг"),
+  "jira.search": (s, c) => {
+    // v1 и «Свой JQL» — сам запрос; конструктор — проект, статусы, период создания.
+    if (s.mode === undefined || s.mode === "jql") return plain(s.jql, c);
+    const statuses = Array.isArray(s.statuses) ? (s.statuses as string[]).filter(Boolean).join(", ") : "";
+    return [plain(s.project, c), statuses, createdText(s)].filter(Boolean).join(" · ");
+  },
+  "telegram.read_history": (s, c) =>
+    join(
+      chatOf(s.chat, c),
+      s.period === "since_last"
+        ? "с прошлой проверки"
+        : s.period === "range"
+          ? "с даты по дату"
+          : `за ${String(s.hours ?? 24)} ч`,
+    ),
+  "telegram.get_message": (s, c) =>
+    join(chatOf(s.chat, c), plain(s.message_id, c) && `№ ${plain(s.message_id, c)}`, !!s.chain && "с цепочкой"),
+  "telegram.chat_members": (s, c) => chatOf(s.chat, c),
+  "telegram.call": (s, c) =>
+    plain(s.person, c) ? `${plain(s.person, c)}, ${String(s.ring_seconds ?? 30)} с` : "",
+  "flow.run_for_each": (s, c) => (plain(s.items, c) ? `По списку: ${plain(s.items, c)}` : ""),
+  "data.batch_add": (s, c) =>
+    join(plain(s.key, c) && `Пачка ${q(plain(s.key, c))}`, `окно ${String(s.window_minutes ?? 2)} мин`),
+  "data.batch_take": (s, c) => (plain(s.key, c) ? `Пачка ${q(plain(s.key, c))}` : ""),
+  "metrika.report": (s) =>
+    join(
+      typeof s.metrics === "string" ? s.metrics.split(",").map((x) => x.replace(/^ym:s:/, "")).join(", ") : "",
+      ({ today: "сегодня", yesterday: "вчера", last_7: "7 дней", month: "этот месяц", range: "период" } as Record<
+        string,
+        string
+      >)[String(s.period)],
+    ),
+  "file.read_pdf": (s) =>
+    join(
+      ({ telegram: "из Telegram", url: "по ссылке", jira: "из Jira" } as Record<string, string>)[String(s.source)],
+      typeof s.pages_as_images === "number" && s.pages_as_images > 0 && `страниц картинками: ${s.pages_as_images}`,
+    ),
+  "ai.read_video": (s) => {
+    const n = Array.isArray(s.fields) ? s.fields.length : 0;
+    return join(n ? `полей: ${n}` : "", `кадров: ${String(s.frames ?? 4)}`);
+  },
   "crypto.wait_transfer": (s, c) =>
     join(plain(s.amount, c) && `${plain(s.amount, c)} ${s.asset ?? ""}`, minutes(s.timeout_minutes)),
 };
+
+const CREATED: Record<string, string> = {
+  today: "сегодня",
+  yesterday: "вчера",
+  week: "эта неделя",
+  month: "этот месяц",
+  range: "период",
+};
+
+/** Период создания конструктора Jira: «за 1 дн.», «сегодня». */
+function createdText(s: Record<string, unknown>): string {
+  if (s.created !== "last") return CREATED[String(s.created)] ?? "";
+  return `за ${String(s.created_n ?? 1)} ${s.created_unit === "h" ? "ч" : "дн."}`;
+}
 
 /** Шаги «Действий на сайте» одной строкой: example.com → «Войти» → вписать → 5 с → снимок. */
 function browserSteps(s: Record<string, unknown>, chip: ChipLabel): string {

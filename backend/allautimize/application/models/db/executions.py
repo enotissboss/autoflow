@@ -148,3 +148,7 @@ class SaveStepCommand(BaseModel):
     attempts: int = 1
     started_at: datetime
     duration_ms: int
+    #: Any: what the history keeps when the run is finished: ``input`` (settings before
+    #: templates), ``output`` (summary of the output), ``trigger`` (the step of the trigger).
+    #: ``None`` — a test run, it keeps everything.
+    summary: dict[str, Any] | None = None

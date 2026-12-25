@@ -115,6 +115,16 @@ class SendEmail(Block[SendEmailSettings, SendEmailOutput]):
 
     type: ClassVar[str] = "email.send"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "format",
+            "cc",
+            "bcc",
+            "reply_to",
+            "in_reply_to",
+            "files",
+        }
+    )
     category: ClassVar[BlockCategory] = BlockCategory.ACTION
     title: ClassVar[str] = "Отправить письмо"
     description: ClassVar[str] = (
@@ -124,6 +134,7 @@ class SendEmail(Block[SendEmailSettings, SendEmailOutput]):
     timeout: ClassVar[float] = 90.0
     Settings = SendEmailSettings
     Output = SendEmailOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"message_id"})
 
     async def run(
         self, settings: SendEmailSettings, ctx: ExecutionContext
@@ -216,6 +227,7 @@ class EmailReceived(TriggerBlock[EmailReceivedSettings, EmailReceivedOutput]):
 
     type: ClassVar[str] = "email.received"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"folder", "mark_seen"})
     title: ClassVar[str] = "Новое письмо"
     description: ClassVar[str] = (
         "Запускает автоматизацию, когда в ящик приходит письмо: можно отобрать по отправителю "
@@ -225,6 +237,14 @@ class EmailReceived(TriggerBlock[EmailReceivedSettings, EmailReceivedOutput]):
     trigger_kind: ClassVar[TriggerKind] = TriggerKind.EMAIL
     Settings = EmailReceivedSettings
     Output = EmailReceivedOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "attachments[].size",
+            "attachments[].type",
+            "date",
+            "folder",
+        }
+    )
 
     def matches(
         self, settings: EmailReceivedSettings, event: TriggerEvent

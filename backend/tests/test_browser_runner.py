@@ -171,6 +171,16 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(reply.error, "Шаг 1: Адрес недоступен: внутренняя сеть")
         self.assertEqual(reply.error_screenshot, "")
 
+    def test_only_web_addresses_are_opened(self) -> None:
+        # Сценарий мимо блока (прямо из очереди): file:, data:… не идут через прокси — шаг падает.
+        for url in ("file:///etc/hostname", "data:text/html,<b>x</b>", "chrome://version"):
+            with self.subTest(url=url):
+                reply = self.scenario([{"kind": "open", "url": url}], False)
+                self.assertFalse(reply.ok)
+                self.assertEqual(
+                    reply.error, "Шаг 1: адрес должен начинаться с http:// или https://"
+                )
+
     def test_new_tab_is_followed(self) -> None:
         reply = self.scenario(
             [

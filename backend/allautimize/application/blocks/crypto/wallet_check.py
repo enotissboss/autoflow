@@ -62,6 +62,10 @@ class WalletCheck(Block[WalletCheckSettings, WalletCheckOutput]):
     retry: ClassVar[RetryPolicy] = RetryPolicy(max_attempts=1)
     Settings = WalletCheckSettings
     Output = WalletCheckOutput
+    # Какой кошелёк не проверился и почему — без адреса и строки таблицы.
+    history_fields: ClassVar[frozenset[str]] = frozenset(
+        {"items[].network", "items[].error", "items[].url"}
+    )
 
     async def run(
         self, settings: WalletCheckSettings, ctx: ExecutionContext

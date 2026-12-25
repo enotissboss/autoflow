@@ -4,7 +4,8 @@ import type { BlockDefinition } from "../../api/types";
 import { Icon } from "../../components/Icon";
 import { readStorage, writeStorage } from "../../lib/storage";
 import { blockDocsPath } from "../../site/blockDocs";
-import { GROUPS, HIDDEN_IN_PALETTE, NOTE_TYPE, matchesQuery, metaOf, type GroupId } from "./blockMeta";
+import { GROUPS, HIDDEN_IN_PALETTE, NOTE_TYPE, hintOf, matchesQuery, metaOf, type GroupId } from "./blockMeta";
+import { familyOf, type Family } from "./families";
 
 export const DND_TYPE = "application/x-autocontrol-block";
 
@@ -14,6 +15,8 @@ const OPEN_KEY = "af.palette.open";
 const NEEDS: Record<string, string> = {
   telegram_bot: "Нужен бот",
   telegram: "Нужен бот или аккаунт Telegram",
+  telegram_user: "Нужен аккаунт Telegram",
+  jira: "Нужна Jira",
   api_key: "Можно с API-ключом",
   email: "Нужна почта",
   bitrix24: "Нужен Bitrix24",
@@ -39,8 +42,11 @@ function readList(key: string): string[] {
 /**
  * Палитра: 8 групп, по умолчанию свёрнуты (на пустой схеме раскрыта «Запуск»), раскрытые запоминаются.
  * Поиск раскрывает группы с совпадениями и прячет пустые; очистка возвращает прежние.
- * У блока только название: описание — подсказкой при наведении (список короче).
+ * У блока только название: описание — подсказкой при наведении (список короче). У блоков, чьё
+ * название не говорит точно, что они делают (`hintOf`), — значок «i» и всплывающее поле с описанием.
  * Блоки перетаскиваются на холст или добавляются кликом.
+ * Блоки одного семейства («Telegram», «Google Таблица») — одним пунктом: клик раскрывает его действия,
+ * поиск находит и действия («переслать» → «Telegram» с «Переслать сообщение»).
  */
 export function Palette({
   blocks,
@@ -63,6 +69,7 @@ export function Palette({
 }) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Set<string>>(() => new Set(readList(OPEN_KEY)));
+  const [openFamilies, setOpenFamilies] = useState<Set<string>>(() => new Set());
   const q = search.trim().toLowerCase();
 
   const toggle = (id: GroupId) =>
@@ -74,17 +81,84 @@ export function Palette({
       return next;
     });
 
-  const found = blocks.filter((b) => !HIDDEN_IN_PALETTE.has(b.type) && matchesQuery(b, q));
-  const noteFound = !!onAddNote && (!q || NOTE_WORDS.some((s) => s.includes(q)));
-  const byGroup = new Map<GroupId, BlockDefinition[]>();
-  for (const b of found) {
-    const g = metaOf(b).group;
-    byGroup.set(g, [...(byGroup.get(g) ?? []), b]);
+  const visible = blocks.filter((b) => !HIDDEN_IN_PALETTE.has(b.type));
+  // Пункт палитры — семейство (его действия) или отдельный блок.
+  type Entry = { family: Family; actions: BlockDefinition[] } | { block: BlockDefinition };
+  const familyEntries = new Map<string, { family: Family; actions: BlockDefinition[] }>();
+  const entries: { group: GroupId; entry: Entry }[] = [];
+  for (const b of visible) {
+    const place = familyOf(b.type);
+    if (!place) {
+      if (matchesQuery(b, q)) entries.push({ group: metaOf(b).group, entry: { block: b } });
+      continue;
+    }
+    // «По списку» — переключатель в настройках, а не отдельное действие.
+    if (place.each) continue;
+    const familyHit = !!q && place.family.title.toLowerCase().includes(q);
+    if (!familyHit && !matchesQuery(b, q)) continue;
+    let e = familyEntries.get(place.family.id);
+    if (!e) {
+      e = { family: place.family, actions: [] };
+      familyEntries.set(place.family.id, e);
+      entries.push({ group: place.family.group, entry: e });
+    }
+    e.actions.push(b);
   }
+  // Действия — в порядке семейства, а не каталога.
+  for (const e of familyEntries.values()) {
+    const order = e.family.actions.map((x) => x.type);
+    e.actions.sort((x, y) => order.indexOf(x.type) - order.indexOf(y.type));
+  }
+  const noteFound = !!onAddNote && (!q || NOTE_WORDS.some((s) => s.includes(q)));
+  const byGroup = new Map<GroupId, Entry[]>();
+  for (const { group, entry } of entries) byGroup.set(group, [...(byGroup.get(group) ?? []), entry]);
 
-  const item = (b: BlockDefinition) => {
+  const toggleFamily = (id: string) =>
+    setOpenFamilies((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const item = (b: BlockDefinition, label: string = b.title, nested = false) => {
     const disabled = triggersFull && b.category === "trigger";
     const meta = metaOf(b);
+    const hint = disabled ? "" : hintOf(b);
+    const button = (
+      <UnstyledButton
+        className={`aa-palette-item aa-palette-item--${b.category}`}
+        data-disabled={disabled || undefined}
+        draggable={!disabled}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DND_TYPE, b.type);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onClick={() => !disabled && onAdd(b)}
+        aria-disabled={disabled}
+        // Описание с «i» — всплывающим полем, остальные — обычной подсказкой браузера.
+        title={disabled || hint ? undefined : b.description}
+        aria-description={hint || undefined}
+      >
+        <span className={`aa-shape-icon aa-shape-icon--${meta.shape}`} aria-hidden />
+        <span className="aa-palette-item__body">
+          <Text size="sm" fw={500} component="span" display="block">
+            {label}
+            {hint && (
+              <span className="aa-palette-item__hint" aria-hidden>
+                i
+              </span>
+            )}
+            {!nested && b.credential_type && (
+              <span className="aa-palette-item__key" title={NEEDS[b.credential_type] ?? "Нужно подключение"}>
+                {" "}
+                🔑
+              </span>
+            )}
+          </Text>
+        </span>
+      </UnstyledButton>
+    );
     return (
       <Tooltip
         key={b.type}
@@ -92,42 +166,30 @@ export function Palette({
         disabled={!disabled}
         position="right"
       >
-        <div className="aa-palette-row">
-          <UnstyledButton
-            className={`aa-palette-item aa-palette-item--${b.category}`}
-            data-disabled={disabled || undefined}
-            draggable={!disabled}
-            onDragStart={(e) => {
-              e.dataTransfer.setData(DND_TYPE, b.type);
-              e.dataTransfer.effectAllowed = "move";
-            }}
-            onClick={() => !disabled && onAdd(b)}
-            aria-disabled={disabled}
-            title={disabled ? undefined : b.description}
-          >
-            <span className={`aa-shape-icon aa-shape-icon--${meta.shape}`} aria-hidden />
-            <span className="aa-palette-item__body">
-              <Text size="sm" fw={500} component="span" display="block">
-                {b.title}
-                {b.credential_type && (
-                  <span
-                    className="aa-palette-item__key"
-                    title={NEEDS[b.credential_type] ?? "Нужно подключение"}
-                  >
-                    {" "}
-                    🔑
-                  </span>
-                )}
-              </Text>
-            </span>
-          </UnstyledButton>
+        <div className={`aa-palette-row${nested ? " aa-palette-row--action" : ""}`}>
+          {hint ? (
+            <Tooltip
+              label={hint}
+              multiline
+              w={280}
+              position="right"
+              withArrow
+              openDelay={250}
+              events={{ hover: true, focus: true, touch: true }}
+              classNames={{ tooltip: "aa-palette-hint" }}
+            >
+              {button}
+            </Tooltip>
+          ) : (
+            button
+          )}
           {/* Справка по блоку в Docs (ТЗ «удобство», п. 7) — в новой вкладке, редактор остаётся. */}
           <a
             className="aa-palette-help"
             href={blockDocsPath(b)}
             target="_blank"
             rel="noopener"
-            aria-label={`Справка: ${b.title}`}
+            aria-label={`Справка: ${label}`}
             title="Справка по блоку"
           >
             ?
@@ -136,6 +198,62 @@ export function Palette({
       </Tooltip>
     );
   };
+
+  const familyItem = ({ family, actions }: { family: Family; actions: BlockDefinition[] }) => {
+    const first = actions[0];
+    const disabled = triggersFull && first.category === "trigger";
+    // Поиск по действию показывает найденные действия даже по одному: видно, что именно нашлось.
+    const byAction = !!q && !family.title.toLowerCase().includes(q);
+    const listed = actions.length > 1 || byAction;
+    const expanded = byAction || openFamilies.has(family.id);
+    const meta = metaOf(first);
+    return (
+      <div key={family.id} className="aa-palette-family">
+        <div className="aa-palette-row">
+          <UnstyledButton
+            className={`aa-palette-item aa-palette-item--${first.category}`}
+            data-disabled={disabled || undefined}
+            draggable={!disabled}
+            onDragStart={(e) => {
+              e.dataTransfer.setData(DND_TYPE, first.type);
+              e.dataTransfer.effectAllowed = "move";
+            }}
+            onClick={() => (listed ? toggleFamily(family.id) : !disabled && onAdd(first))}
+            aria-expanded={listed ? expanded : undefined}
+            title={family.description}
+          >
+            <span className={`aa-shape-icon aa-shape-icon--${meta.shape}`} aria-hidden />
+            <span className="aa-palette-item__body">
+              <Text size="sm" fw={500} component="span" display="block">
+                {family.title}
+                {first.credential_type && (
+                  <span
+                    className="aa-palette-item__key"
+                    title={NEEDS[first.credential_type] ?? "Нужно подключение"}
+                  >
+                    {" "}
+                    🔑
+                  </span>
+                )}
+              </Text>
+            </span>
+            {listed && (
+              <span className="aa-palette-family__count" data-open={expanded || undefined}>
+                {actions.length} ›
+              </span>
+            )}
+          </UnstyledButton>
+        </div>
+        {expanded && listed && (
+          <Stack gap={2} mt={2} className="aa-palette-family__actions">
+            {actions.map((b) => item(b, familyOf(b.type)?.action.title ?? b.title, true))}
+          </Stack>
+        )}
+      </div>
+    );
+  };
+
+  const entryItem = (e: Entry) => ("family" in e ? familyItem(e) : item(e.block));
 
   const noteItem = (
     <UnstyledButton
@@ -204,7 +322,7 @@ export function Palette({
             )}
             {isOpen && (
               <Stack gap={4} mt={4}>
-                {items.map((b) => item(b))}
+                {items.map(entryItem)}
                 {g.id === "service" && noteFound && noteItem}
               </Stack>
             )}

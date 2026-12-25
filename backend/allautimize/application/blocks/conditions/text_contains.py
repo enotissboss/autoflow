@@ -37,6 +37,7 @@ class TextContains(Block[TextContainsSettings, TextContainsOutput]):
 
     type: ClassVar[str] = "condition.text_contains"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"case_sensitive"})
     category: ClassVar[BlockCategory] = BlockCategory.CONDITION
     title: ClassVar[str] = "Текст содержит"
     description: ClassVar[str] = (

@@ -21,8 +21,10 @@ from allautimize.application.blocks.credential_kinds import (
     BITRIX24_CREDENTIAL,
     EMAIL_CREDENTIAL,
     ETHERSCAN_CREDENTIAL,
+    JIRA_CREDENTIAL,
     METRIKA_CREDENTIAL,
     NOTION_CREDENTIAL,
+    TONAPI_CREDENTIAL,
     TRONSCAN_CREDENTIAL,
 )
 from allautimize.application.blocks.google_sheets.base import GOOGLE_SERVICE_ACCOUNT_CREDENTIAL
@@ -120,6 +122,8 @@ _DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z
 #: re.Pattern: Incoming webhook of Bitrix24: ``https://<portal>/rest/<user>/<code>/``.
 #: re.Pattern: API key of a blockchain explorer: letters, digits, dashes, no spaces.
 _EXPLORER_KEY = re.compile(r"^[A-Za-z0-9-]{16,100}$")
+#: re.Pattern: A key of TonAPI: letters, digits and ``_-.=``.
+_TONAPI_KEY = re.compile(r"^[A-Za-z0-9_.=-]{16,300}$")
 _BITRIX_HOOK = re.compile(r"^https://([a-z0-9.-]+)/rest/(\d+)/([a-z0-9]+)/?$")
 #: re.Pattern: Account of amoCRM or Kommo: a subdomain or its address.
 _AMO_ACCOUNT = re.compile(r"^(?:https?://)?([a-z0-9-]+)\.(amocrm\.ru|amocrm\.com|kommo\.com)/?$")
@@ -228,6 +232,21 @@ class EmailData(BaseModel):
         return self
 
 
+class TonApiKeyData(BaseModel):
+    """Secret of ``tonapi``: a key of tonconsole.com (longer than keys of other explorers)."""
+
+    api_key: SecretStr = Field(title="API-ключ")
+
+    @field_validator("api_key")
+    @classmethod
+    def _key_format(cls, value: SecretStr) -> SecretStr:
+        """A key is one word without spaces."""
+        key = value.get_secret_value().strip()
+        if not _TONAPI_KEY.match(key):
+            raise ValueError("Неверный формат ключа: скопируйте его целиком, без пробелов")
+        return SecretStr(key)
+
+
 class ExplorerKeyData(BaseModel):
     """Secret of ``tronscan`` and ``etherscan``: an API key of the user."""
 
@@ -308,6 +327,47 @@ class AmoCrmData(BaseModel):
         if len(token) < 100 or " " in token:
             raise ValueError("Вставьте долгосрочный токен целиком")
         return SecretStr(token)
+
+
+class JiraData(BaseModel):
+    """Secret of ``jira``: the address of Jira and a token; the email — only for Jira Cloud."""
+
+    url: str = Field(
+        title="Адрес Jira",
+        description="https://jira.компания.ru или https://компания.atlassian.net",
+    )
+    token: SecretStr = Field(
+        title="Токен", description="Data Center: Personal Access Token; Cloud: API token"
+    )
+    email: str = Field(
+        default="", title="Email (только для Jira Cloud)", description="Пусто — Jira Data Center"
+    )
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, value: str) -> str:
+        value = value.strip().rstrip("/")
+        if not value.startswith(("http://", "https://")):
+            value = f"https://{value}"
+        if not re.match(r"^https?://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._~/-]*)?$", value):
+            raise ValueError("Ожидается адрес вида https://jira.компания.ru")
+        return value.removesuffix("/browse")
+
+    @field_validator("token")
+    @classmethod
+    def _token(cls, value: SecretStr) -> SecretStr:
+        token = value.get_secret_value().strip()
+        if len(token) < 16 or " " in token:
+            raise ValueError("Вставьте токен целиком, без пробелов")
+        return SecretStr(token)
+
+    @field_validator("email")
+    @classmethod
+    def _email(cls, value: str) -> str:
+        value = value.strip()
+        if value and "@" not in value:
+            raise ValueError("Ожидается email аккаунта Atlassian")
+        return value
 
 
 class MetrikaData(BaseModel):
@@ -472,6 +532,16 @@ def default_credential_types() -> CredentialTypeRegistry:
                 data_model=NotionData,
             ),
             CredentialTypeSpec(
+                type=JIRA_CREDENTIAL,
+                title="Jira",
+                description=(
+                    "Jira Data Center: профиль → Personal Access Tokens → Create token. "
+                    "Jira Cloud: id.atlassian.com → Security → API tokens, и email аккаунта. "
+                    "Блоки видят то же, что владелец токена."
+                ),
+                data_model=JiraData,
+            ),
+            CredentialTypeSpec(
                 type=AMOCRM_CREDENTIAL,
                 title="amoCRM",
                 description=(
@@ -507,6 +577,16 @@ def default_credential_types() -> CredentialTypeRegistry:
                     "API Dashboard → Add. Адресам Bitcoin ключ не нужен."
                 ),
                 data_model=ExplorerKeyData,
+            ),
+            CredentialTypeSpec(
+                type=TONAPI_CREDENTIAL,
+                title="TonAPI (TON)",
+                description=(
+                    "Ключ для блоков «Крипто» с адресами TON: tonconsole.com → войдите через "
+                    "Telegram → TonAPI → API keys → Create. Без ключа адреса TON тоже проверяются, "
+                    "но медленнее — общий лимит на весь сервис."
+                ),
+                data_model=TonApiKeyData,
             ),
         ]
     )

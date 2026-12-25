@@ -29,6 +29,10 @@ class Wait(BaseModel):
     created_at: datetime
     #: int | None: a poll is checked every so many seconds.
     check_every_s: int | None = None
+    #: int: Reminders still to send («Если нет ответа — напомнить»).
+    reminders_left: int = 0
+    #: Any: answers collected so far (``WaitBlock.collects_answers``), shape is the block's.
+    progress: dict[str, Any] | None = None
 
 
 class CreateWaitCommand(BaseModel):
@@ -47,3 +51,6 @@ class CreateWaitCommand(BaseModel):
     #: datetime | None: first check of a poll (``None`` — a wait for an event).
     next_check_at: datetime | None = None
     check_every_s: int | None = None
+    #: int: Reminders of a wait for an event: the first at ``next_check_at``, then every
+    #: ``check_every_s``.
+    reminders_left: int = 0

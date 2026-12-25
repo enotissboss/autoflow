@@ -69,6 +69,7 @@ class Pause(WaitBlock[PauseSettings, PauseOutput]):
 
     type: ClassVar[str] = "flow.pause"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"timezone"})
     title: ClassVar[str] = "Пауза"
     description: ClassVar[str] = (
         "Ждёт N минут или до указанного времени (до 7 суток), потом идёт дальше."
@@ -76,6 +77,7 @@ class Pause(WaitBlock[PauseSettings, PauseOutput]):
     ports: ClassVar[tuple[Port, ...]] = (Port(DEFAULT_PORT, "Далее"),)
     Settings = PauseSettings
     Output = PauseOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"waited_until"})
 
     def __init__(self, now: Callable[[], datetime] | None = None) -> None:
         """Init.

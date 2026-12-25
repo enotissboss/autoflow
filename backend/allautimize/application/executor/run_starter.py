@@ -54,6 +54,7 @@ class RunStarter:
         dedup_key: str,
         owner_id: UUID,
         trigger_node_id: str | None = None,
+        limited: bool = True,
     ) -> UUID | None:
         """Queue a run of a version once per event, within the starts per minute of the owner.
 
@@ -68,6 +69,8 @@ class RunStarter:
             dedup_key: Event, e.g. ``schedule:<automation_id>:<moment>``.
             owner_id: Owner of the automation: the limit is counted for them.
             trigger_node_id: Trigger node that fired (an automation may have several).
+            limited: Count the start in the starts per minute; ``False`` — runs started by a
+                run («Запустить для каждого»): their number is limited by the block.
 
         Returns:
             Id of the run, or ``None`` if the event was already handled.
@@ -75,7 +78,7 @@ class RunStarter:
         if not await self._dedup.first_time(dedup_key, self.DEDUP_TTL):
             return None
         limit = settings.EXECUTOR.USER_STARTS_PER_MINUTE
-        over = await self._limiter.hit(f"runs:{owner_id}", limit, 60)
+        over = await self._limiter.hit(f"runs:{owner_id}", limit, 60) if limited else None
         if over is not None:
             return await self._refuse(
                 automation_id, version, payload, owner_id, limit, over, trigger_node_id

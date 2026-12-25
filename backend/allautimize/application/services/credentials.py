@@ -21,8 +21,10 @@ from allautimize.application.blocks.credential_kinds import (
     BITRIX24_CREDENTIAL,
     EMAIL_CREDENTIAL,
     ETHERSCAN_CREDENTIAL,
+    JIRA_CREDENTIAL,
     METRIKA_CREDENTIAL,
     NOTION_CREDENTIAL,
+    TONAPI_CREDENTIAL,
     TRONSCAN_CREDENTIAL,
     accepted_types,
 )
@@ -47,11 +49,13 @@ from allautimize.application.models.db.credentials import (
 )
 from allautimize.application.models.db.groups import GroupRole
 from allautimize.application.models.db.users import User
+from allautimize.application.models.messages.control import ControlEvent, ControlMessage
 from allautimize.application.repositories.postgresql.archive import AuditRepository
 from allautimize.application.repositories.postgresql.automations import AutomationRepository
 from allautimize.application.repositories.postgresql.credentials import CredentialRepository
 from allautimize.application.repositories.postgresql.groups import GroupRepository
 from allautimize.application.repositories.postgresql.users import UserRepository
+from allautimize.application.repositories.rabbitmq.publishers import ControlPublisher
 from allautimize.application.services.access import AccessService, Need
 from allautimize.application.services.credential_types import (
     GOOGLE_SERVICE_ACCOUNT_CREDENTIAL,
@@ -77,7 +81,6 @@ from allautimize.infrastructure.crypto import SecretBox, SecretDecryptError
 __all__ = [
     "CredentialService",
     "CredentialInfo",
-    "CredentialInUseError",
     "CredentialCheckUnavailableError",
     "DuplicateBotError",
     "DuplicateAccountError",
@@ -93,17 +96,13 @@ _SERVICE_TYPES = frozenset(
         BITRIX24_CREDENTIAL,
         NOTION_CREDENTIAL,
         AMOCRM_CREDENTIAL,
+        JIRA_CREDENTIAL,
         METRIKA_CREDENTIAL,
         TRONSCAN_CREDENTIAL,
+        TONAPI_CREDENTIAL,
         ETHERSCAN_CREDENTIAL,
     }
 )
-
-
-class CredentialInUseError(ConflictError):
-    """The credential is used by automations."""
-
-    message = "Подключение используется в автоматизациях — сначала уберите его из схем."
 
 
 class DuplicateBotError(ConflictError):
@@ -172,6 +171,7 @@ class CredentialService:
         users: UserRepository,
         audit: AuditRepository,
         notifier: LoginBotNotifier,
+        control: ControlPublisher,
     ) -> None:
         """Init service.
 
@@ -187,6 +187,7 @@ class CredentialService:
             users: Users (a key gifted to a person by @username).
             audit: Journal of actions.
             notifier: Login bot (the receiver of a gift is told).
+            control: Tells executors to stop automations using a deleted credential.
         """
         self._credentials = credentials
         self._box = box
@@ -199,6 +200,7 @@ class CredentialService:
         self._users = users
         self._audit = audit
         self._notifier = notifier
+        self._control = control
 
     def list_types(self) -> list[CredentialTypeSpec]:
         """Types of credentials and their forms."""
@@ -386,22 +388,31 @@ class CredentialService:
         return row
 
     async def delete(self, user: User, credential_id: UUID) -> None:
-        """Delete a credential no automation uses (draft or running version).
+        """Delete a credential, clear draft references and stop affected automations.
 
         Raises:
             EmptyResult: No such credential of the user (404).
-            CredentialInUseError: Automations use it (409).
         """
         row = await self._allowed(user, credential_id, need_owner=True)
-        if row.used_in_automations > 0:
-            raise CredentialInUseError(
-                f"Подключение используется в автоматизациях: {row.used_in_automations}. "
-                "Сначала уберите его из схем."
-            )
         secret = None
         if row.type == TELEGRAM_USER_CREDENTIAL:
             secret = await self._credentials.get_secret(credential_id, row.owner_id)
-        await self._credentials.soft_delete(credential_id, row.owner_id)
+        deactivated = await self._credentials.soft_delete(credential_id, row.owner_id)
+        for automation_id, owner_id in deactivated:
+            try:
+                await self._control.publish(
+                    ControlMessage(
+                        event=ControlEvent.DEACTIVATED,
+                        automation_id=automation_id,
+                        owner_id=owner_id,
+                    )
+                )
+            except Exception:  # publish boundary: executor reconciliation reads the DB state
+                logger.warning(
+                    "Credential deletion control message is not published.",
+                    extra={"context": {"automation_id": str(automation_id)}},
+                    exc_info=True,
+                )
         if secret is not None:
             await self._log_out(secret.data_encrypted)
         logger.info(

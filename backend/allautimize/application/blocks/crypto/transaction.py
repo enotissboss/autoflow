@@ -29,6 +29,7 @@ NETWORKS = {
     Network.TRON.value: "TRON (Tronscan)",
     Network.ETHEREUM.value: "Ethereum (Etherscan)",
     Network.BITCOIN.value: "Bitcoin",
+    Network.TON.value: "TON (TonAPI)",
 }
 
 
@@ -69,6 +70,7 @@ class TransactionInfo(Block[TransactionSettings, TransactionOutput]):
     ports: ClassVar[tuple[Port, ...]] = (Port("found", "Найдена"), Port("not_found", "Не найдена"))
     Settings = TransactionSettings
     Output = TransactionOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"asset", "time", "url"})
 
     async def run(
         self, settings: TransactionSettings, ctx: ExecutionContext

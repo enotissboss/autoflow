@@ -56,6 +56,7 @@ class CompareText(PureCondition[CompareTextSettings, ConditionOutput]):
 
     type: ClassVar[str] = "condition.text"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"case_sensitive"})
     title: ClassVar[str] = "Сравнить текст"
     description: ClassVar[str] = (
         "Сравнивает текст: равно, содержит, начинается с, пусто, одно из слов. Выходы «Да» и «Нет»."

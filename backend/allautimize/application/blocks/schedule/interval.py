@@ -82,6 +82,15 @@ class IntervalSchedule(ScheduleTriggerBlock[IntervalScheduleSettings, DailySched
 
     type: ClassVar[str] = "schedule.interval"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "work_hours_only",
+            "start",
+            "end",
+            "weekdays",
+            "timezone",
+        }
+    )
     title: ClassVar[str] = "Регулярно"
     description: ClassVar[str] = (
         "Запускает автоматизацию каждые N минут или часов, можно только в рабочее время. "
@@ -89,6 +98,7 @@ class IntervalSchedule(ScheduleTriggerBlock[IntervalScheduleSettings, DailySched
     )
     Settings = IntervalScheduleSettings
     Output = DailyScheduleOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"date", "scheduled_at", "time"})
 
     def next_fire_at(self, settings: IntervalScheduleSettings, after: datetime) -> datetime:
         """First moment strictly after ``after``: a multiple of the step from local midnight."""

@@ -59,6 +59,7 @@ class Stop(Block[StopSettings, StopOutput]):
     timeout: ClassVar[float] = 5.0
     Settings = StopSettings
     Output = StopOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"message"})
 
     async def run(self, settings: StopSettings, ctx: ExecutionContext) -> BlockResult[StopOutput]:
         """End the run.

@@ -21,6 +21,7 @@ from allautimize.application.executor.workers.reconciler import Reconciler
 from allautimize.application.executor.workers.scheduler import ScheduleWorker
 from allautimize.application.executor.workers.telegram_listener import TelegramListener
 from allautimize.application.executor.workers.wait_polls import WaitPollWorker
+from allautimize.application.executor.workers.wait_reminders import WaitReminderWorker
 from allautimize.application.executor.workers.wait_timeouts import WaitTimeoutWorker
 
 __all__ = ["ExecutorProvider"]
@@ -67,7 +68,7 @@ class ExecutorProvider(Provider):
         metrics: ExecutorMetrics,
     ) -> list[BaseWorker]:
         """Workers in the order of start: reconcile, scheduler, Telegram, mail, waits, polls,
-        cleanup."""
+        reminders, cleanup."""
         return [
             reconciler,
             ScheduleWorker(container, manager),
@@ -75,5 +76,6 @@ class ExecutorProvider(Provider):
             EmailListener(container, manager, mail),
             WaitTimeoutWorker(container),
             WaitPollWorker(container),
+            WaitReminderWorker(container),
             CleanupWorker(container),
         ]

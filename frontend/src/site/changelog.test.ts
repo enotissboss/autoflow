@@ -10,13 +10,12 @@ const newer = (a: string, b: string) => {
 };
 
 describe("история версий", () => {
-  it("сверху новая, номера растут, до 1.0", () => {
+  it("сверху новая, номера растут", () => {
     expect(CURRENT).toBe(RELEASES[0]);
     for (let i = 1; i < RELEASES.length; i++) {
       expect(newer(RELEASES[i - 1].version, RELEASES[i].version)).toBe(true);
       expect(RELEASES[i - 1].date >= RELEASES[i].date).toBe(true);
     }
-    expect(parts(CURRENT.version)[0]).toBe(0);
   });
 
   it("у каждой версии название, суть и главное", () => {

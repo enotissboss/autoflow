@@ -23,6 +23,7 @@ from allautimize.application.blocks.base import (
     Port,
     choice_field,
 )
+from allautimize.application.blocks.templates import has_template
 from allautimize.application.models.app.browser import (
     MAX_SHOTS,
     MAX_STEPS,
@@ -179,7 +180,9 @@ def _check_step(number: int, step: StepSettings) -> None:
         url = step.url.strip()
         if not url:
             raise ValueError(f"Шаг {number}: укажите адрес")
-        if "{{" not in url and not url.startswith(("http://", "https://")):
+        # Только настоящий шаблон откладывает проверку до запуска (там адрес уже подставлен).
+        # Голое «{{» — не шаблон: иначе «file:///…{{» открыл бы файлы контейнера browser.
+        if not has_template(url) and not url.startswith(("http://", "https://")):
             raise ValueError(f"Шаг {number}: адрес начинается с http:// или https://")
     elif step.kind == StepKind.CLICK.value and not step.text.strip():
         raise ValueError(f"Шаг {number}: укажите надпись, по которой нажать")
@@ -204,6 +207,7 @@ class BrowserActions(Block[BrowserActionsSettings, BrowserActionsOutput]):
 
     type: ClassVar[str] = "browser.actions"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"error_screenshot", "on_error"})
     category: ClassVar[BlockCategory] = BlockCategory.ACTION
     title: ClassVar[str] = "Действия на сайте"
     description: ClassVar[str] = (
@@ -215,6 +219,7 @@ class BrowserActions(Block[BrowserActionsSettings, BrowserActionsOutput]):
     timeout: ClassVar[float] = float(app_settings.BROWSER.RUN_TIMEOUT + 20)
     Settings = BrowserActionsSettings
     Output = BrowserActionsOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"error"})
 
     def history_input(self, settings: dict[str, Any]) -> dict[str, Any]:
         """Typed values of the steps with «Скрыть значение в истории» are hidden."""

@@ -2,7 +2,7 @@ import { animate, LazyMotion, domAnimation, m, useInView } from "framer-motion";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Link } from "react-router-dom";
 import { CURRENT } from "./changelog";
-import { BLOCK_COUNT } from "./stats";
+import { BLOCK_COUNT, templatesLabel } from "./stats";
 import { Cursor, LiveSchema, PointCursor } from "./LiveSchema";
 import { usePageMeta } from "./meta";
 import { Reveal, useStill } from "./motion";
@@ -14,14 +14,6 @@ import "./site.css";
 export const LANDING_TITLE = "AutoFlow — автоматизации для Telegram и Google Таблиц без кода";
 export const LANDING_DESCRIPTION =
   "Соберите бота, который принимает заявки, отвечает с помощью ИИ и ведёт таблицу, — из блоков на схеме. Работайте вместе с командой в реальном времени.";
-
-/** Реальные числа сервиса (ТЗ: только то, что правда; цен нет — сервис бесплатный по одобрению). */
-const STATS = [
-  { value: BLOCK_COUNT, label: "блоков на схеме" },
-  { value: 4, label: "готовых шаблона" },
-  { value: 20, label: "человек в одной группе" },
-  { value: 0, label: "строк кода" },
-];
 
 const STEPS = [
   {
@@ -91,6 +83,33 @@ export const LANDING_TEMPLATES = [
     text: "Каждый день в 09:00 бот пишет сообщение в канал или группу.",
     tags: "Расписание · Telegram",
   },
+  {
+    icon: "💰",
+    title: "Баланс кошельков ниже лимита",
+    text: "Кошельки из таблицы проверяются каждые 30 минут; о каждом, что ниже лимита, — одно сообщение, без повторов.",
+    tags: "Крипто · Таблицы · Telegram",
+  },
+  {
+    icon: "💳",
+    title: "Подтверждение оплат кнопками",
+    text: "Каждое утро бот спрашивает «Пришла?» по каждой оплате из таблицы и присылает сводку.",
+    tags: "Таблицы · Telegram",
+  },
+  {
+    icon: "🧾",
+    title: "Сверка смены по скриншоту",
+    text: "ИИ читает суммы со скриншота кассы, бот сверяет итог и напоминает при расхождении.",
+    tags: "Telegram · ИИ",
+  },
+];
+
+/** Реальные числа сервиса (ТЗ: только то, что правда; цен нет — сервис бесплатный по одобрению).
+ * Шаблоны считаются по списку выше — число не устаревает. */
+const STATS = [
+  { value: BLOCK_COUNT, label: "блоков на схеме" },
+  { value: LANDING_TEMPLATES.length, label: templatesLabel(LANDING_TEMPLATES.length) },
+  { value: 20, label: "человек в одной группе" },
+  { value: 0, label: "строк кода" },
 ];
 
 const SECURITY = [

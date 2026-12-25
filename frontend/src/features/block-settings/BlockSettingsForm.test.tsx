@@ -111,7 +111,48 @@ const stepsBlock: BlockDefinition = {
   output_schema: {},
 };
 
+const advancedBlock: BlockDefinition = {
+  type: "telegram.send_photo",
+  version: 1,
+  category: "action",
+  title: "Отправить фото",
+  description: "",
+  credential_type: null,
+  ports: [{ id: "default", title: "Далее" }],
+  settings_schema: {
+    type: "object",
+    properties: {
+      caption: { type: "string", title: "Подпись", default: "" },
+      thread_id: { type: "string", title: "Топик", default: "", "x-advanced": true },
+      silent: { type: "boolean", title: "Без звука", default: false, "x-advanced": true },
+    },
+  },
+  output_schema: {},
+};
+
 describe("BlockSettingsForm", () => {
+  it("редкие поля — за «+ Добавить параметр»; заполненное видно сразу, крестик убирает", async () => {
+    const onChange = vi.fn();
+    renderWithProviders(
+      <BlockSettingsForm
+        block={advancedBlock}
+        settings={{ caption: "", thread_id: "", silent: true }}
+        onChange={onChange}
+        templates={templates}
+        describe={describeTpl}
+      />,
+    );
+    expect(screen.getByText("Подпись")).toBeInTheDocument();
+    expect(screen.queryByText("Топик")).not.toBeInTheDocument();
+    expect(screen.getByText("Без звука")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "+ Добавить параметр" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Топик" }));
+    expect(screen.getByText("Топик")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "+ Добавить параметр" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Убрать параметр «Без звука»" }));
+    expect(onChange).toHaveBeenLastCalledWith({ caption: "", thread_id: "", silent: false });
+  });
+
   it("поля элемента списка — по его собственному «Действию»", () => {
     renderWithProviders(
       <BlockSettingsForm

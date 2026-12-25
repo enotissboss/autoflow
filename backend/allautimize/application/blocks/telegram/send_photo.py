@@ -20,6 +20,7 @@ from allautimize.application.blocks.telegram.base import (
     target_chat,
     to_field,
 )
+from allautimize.application.blocks.telegram.send_message import thread_of
 from allautimize.application.models.app.browser import is_screenshot
 
 __all__ = ["SendPhoto", "SendPhotoSettings", "SendPhotoOutput"]
@@ -46,6 +47,13 @@ class SendPhotoSettings(TelegramBotSettings):
         ),
     )
     caption: str = template_field("Подпись", default="", max_length=MAX_CAPTION)
+    # Optional, so the version stays 1: a topic of a supergroup (TZ-controls, этап 1).
+    thread_id: str = template_field(
+        "Топик (ID, пусто — общий чат)",
+        default="",
+        examples=["{{ n1.message.thread_id }}"],
+        description="Топик супергруппы или ветка комментариев к посту канала",
+    )
 
 
 class SendPhotoOutput(BlockOutput):
@@ -59,6 +67,7 @@ class SendPhoto(TelegramActionBlock[SendPhotoSettings, SendPhotoOutput]):
 
     type: ClassVar[str] = "telegram.send_photo"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"thread_id"})
     title: ClassVar[str] = "Отправить фото в Telegram"
     description: ClassVar[str] = (
         "Отправляет фото от имени бота или аккаунта: например, полученное в чате."
@@ -79,5 +88,7 @@ class SendPhoto(TelegramActionBlock[SendPhotoSettings, SendPhotoOutput]):
         photo: str | bytes = settings.photo.strip()
         if is_screenshot(str(photo)):
             photo = await ctx.photo(str(photo))
-        message_id = await bot.send_photo(chat_id, photo, settings.caption)
+        thread = thread_of(settings.thread_id)
+        extra = {"thread_id": thread} if thread is not None else {}
+        message_id = await bot.send_photo(chat_id, photo, settings.caption, **extra)
         return BlockResult(SendPhotoOutput(message_id=message_id))

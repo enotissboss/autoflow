@@ -742,6 +742,7 @@ function Editor({
       nodeErrors={errors.nodes}
       edgeErrors={errors.edges}
       onSettingsChange={onSettingsChange}
+      onBlockChange={(id, def, settings) => editorRef.current?.changeBlock(id, def, settings)}
       onTitleChange={(id, title) => editorRef.current?.updateTitle(id, title)}
       runOutputs={runOutputs}
       automationId={automation.id}

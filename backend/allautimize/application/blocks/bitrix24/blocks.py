@@ -94,11 +94,13 @@ class BitrixCreateLead(ServiceBlock[LeadSettings, _RecordOutput]):
 
     type: ClassVar[str] = "bitrix24.create_lead"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"last_name", "comments", "fields"})
     title: ClassVar[str] = "Bitrix24: создать лид"
     description: ClassVar[str] = "Создаёт лид с именем, телефоном, email и комментарием."
     credential_type: ClassVar[str | None] = BITRIX24_CREDENTIAL
     Settings = LeadSettings
     Output = _RecordOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: LeadSettings
@@ -136,11 +138,20 @@ class BitrixCreateDeal(ServiceBlock[DealSettings, _RecordOutput]):
 
     type: ClassVar[str] = "bitrix24.create_deal"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "opportunity",
+            "contact_id",
+            "comments",
+            "fields",
+        }
+    )
     title: ClassVar[str] = "Bitrix24: создать сделку"
     description: ClassVar[str] = "Создаёт сделку в нужной воронке и стадии, с суммой и контактом."
     credential_type: ClassVar[str | None] = BITRIX24_CREDENTIAL
     Settings = DealSettings
     Output = _RecordOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: DealSettings
@@ -195,6 +206,7 @@ class BitrixFindContact(ServiceBlock[FindContactSettings, FindContactOutput]):
     )
     Settings = FindContactSettings
     Output = FindContactOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: FindContactSettings
@@ -241,6 +253,7 @@ class BitrixUpdateDealStage(ServiceBlock[StageSettings, _RecordOutput]):
     credential_type: ClassVar[str | None] = BITRIX24_CREDENTIAL
     Settings = StageSettings
     Output = _RecordOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: StageSettings
@@ -275,6 +288,7 @@ class BitrixAddComment(ServiceBlock[CommentSettings, _RecordOutput]):
     credential_type: ClassVar[str | None] = BITRIX24_CREDENTIAL
     Settings = CommentSettings
     Output = _RecordOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: CommentSettings
@@ -310,11 +324,13 @@ class BitrixCreateTask(ServiceBlock[TaskSettings, _RecordOutput]):
 
     type: ClassVar[str] = "bitrix24.create_task"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"description", "deadline"})
     title: ClassVar[str] = "Bitrix24: создать задачу"
     description: ClassVar[str] = "Ставит задачу сотруднику со сроком и описанием."
     credential_type: ClassVar[str | None] = BITRIX24_CREDENTIAL
     Settings = TaskSettings
     Output = _RecordOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: TaskSettings

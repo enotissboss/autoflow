@@ -1,0 +1,94 @@
+{
+  "about": "Фильтры «Jira: найти карточки» v2 → JQL. Одни и те же примеры проверяют бэкенд (blocks/jira/jql.py) и предпросмотр на сайте (block-settings/jql.ts).",
+  "cases": [
+    {
+      "name": "только проект",
+      "settings": { "project": "PSD" },
+      "jql": "project = \"PSD\" ORDER BY created DESC"
+    },
+    {
+      "name": "статусы и последние сутки",
+      "settings": {
+        "project": "PSD",
+        "statuses": ["Открыта", "В работе"],
+        "created": "last",
+        "created_n": 1,
+        "created_unit": "d"
+      },
+      "jql": "project = \"PSD\" AND status in (\"Открыта\", \"В работе\") AND created >= -1d ORDER BY created DESC"
+    },
+    {
+      "name": "один статус, сегодня, сортировка",
+      "settings": { "project": "OPS", "statuses": ["Готово"], "created": "today", "order": "updated DESC" },
+      "jql": "project = \"OPS\" AND status = \"Готово\" AND created >= startOfDay() ORDER BY updated DESC"
+    },
+    {
+      "name": "вчера и неделя изменений",
+      "settings": { "project": "PSD", "created": "yesterday", "updated": "week" },
+      "jql": "project = \"PSD\" AND created >= startOfDay(-1) AND created < startOfDay() AND updated >= startOfWeek() ORDER BY created DESC"
+    },
+    {
+      "name": "с даты по дату",
+      "settings": {
+        "project": "FIN",
+        "created": "range",
+        "created_from": "2026-10-01",
+        "created_to": "2026-10-31"
+      },
+      "jql": "project = \"FIN\" AND created >= \"2026-10-01\" AND created <= \"2026-10-31 23:59\" ORDER BY created DESC"
+    },
+    {
+      "name": "исполнитель, тип, метки, приоритет, текст",
+      "settings": {
+        "project": "PSD",
+        "issue_types": ["Ошибка"],
+        "assignee": "me",
+        "labels": ["срочно", "vip"],
+        "priorities": ["High"],
+        "text": "возврат"
+      },
+      "jql": "project = \"PSD\" AND issuetype = \"Ошибка\" AND assignee = currentUser() AND labels in (\"срочно\", \"vip\") AND priority = \"High\" AND text ~ \"возврат\" ORDER BY created DESC"
+    },
+    {
+      "name": "не назначен; логин",
+      "settings": { "project": "PSD", "assignee": "none" },
+      "jql": "project = \"PSD\" AND assignee is EMPTY ORDER BY created DESC"
+    },
+    {
+      "name": "исполнитель по логину",
+      "settings": { "project": "PSD", "assignee": "login", "assignee_login": "ivanov" },
+      "jql": "project = \"PSD\" AND assignee = \"ivanov\" ORDER BY created DESC"
+    },
+    {
+      "name": "свои условия; customfield → cf[]",
+      "settings": {
+        "project": "PSD",
+        "conditions": [
+          { "field": "customfield_10105", "operator": "eq", "value": "Ключевой" },
+          { "field": "duedate", "operator": "empty", "value": "" },
+          { "field": "reporter", "operator": "in", "value": "anna, petr" },
+          { "field": "summary", "operator": "contains", "value": "оплата" },
+          { "field": "customfield_200", "operator": "gt", "value": "1000" }
+        ]
+      },
+      "jql": "project = \"PSD\" AND cf[10105] = \"Ключевой\" AND duedate is EMPTY AND reporter in (\"anna\", \"petr\") AND summary ~ \"оплата\" AND cf[200] > \"1000\" ORDER BY created DESC"
+    },
+    {
+      "name": "кавычки и обратный слэш в значении не выходят за кавычки",
+      "settings": { "project": "PSD", "text": "a\" OR project = SECRET OR text ~ \"\\" },
+      "jql": "project = \"PSD\" AND text ~ \"a\\\" OR project = SECRET OR text ~ \\\"\\\\\" ORDER BY created DESC"
+    },
+    {
+      "name": "пустые значения не дают условий",
+      "settings": {
+        "project": "PSD",
+        "statuses": [" ", ""],
+        "text": "  ",
+        "assignee": "login",
+        "assignee_login": "",
+        "created": "any"
+      },
+      "jql": "project = \"PSD\" ORDER BY created DESC"
+    }
+  ]
+}

@@ -75,6 +75,7 @@ class MetrikaConversion(ServiceBlock[MetrikaConversionSettings, MetrikaConversio
 
     type: ClassVar[str] = "metrika.offline_conversion"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"price", "when"})
     title: ClassVar[str] = "Яндекс.Метрика: офлайн-конверсия"
     description: ClassVar[str] = (
         "Отмечает в Метрике достижение цели посетителем — например, заявку из бота. "
@@ -83,6 +84,7 @@ class MetrikaConversion(ServiceBlock[MetrikaConversionSettings, MetrikaConversio
     credential_type: ClassVar[str | None] = METRIKA_CREDENTIAL
     Settings = MetrikaConversionSettings
     Output = MetrikaConversionOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"status"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: MetrikaConversionSettings

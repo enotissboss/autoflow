@@ -27,6 +27,7 @@ from allautimize.application.blocks.base import (
 )
 from allautimize.application.blocks.credential_kinds import (
     ETHERSCAN_CREDENTIAL,
+    TONAPI_CREDENTIAL,
     TRONSCAN_CREDENTIAL,
 )
 from allautimize.application.blocks.values import (
@@ -47,6 +48,7 @@ from allautimize.application.models.app.crypto import (
 __all__ = [
     "TRONSCAN_CREDENTIAL",
     "ETHERSCAN_CREDENTIAL",
+    "TONAPI_CREDENTIAL",
     "MAX_WALLETS",
     "ExplorerKeys",
     "WalletSource",
@@ -60,8 +62,8 @@ __all__ = [
 MAX_WALLETS = 200
 #: dict[str, str]: Assets of the form → titles.
 ASSET_CHOICES = {
-    "native": "Монета сети (TRX / ETH / BTC)",
-    "USDT": "USDT (TRON и Ethereum)",
+    "native": "Монета сети (TRX / ETH / BTC / TON)",
+    "USDT": "USDT (TRON, Ethereum, TON)",
     "USDC": "USDC (Ethereum)",
 }
 #: int: Attempts of one wallet after temporary errors of an explorer.
@@ -73,7 +75,9 @@ ResultT = TypeVar("ResultT")
 
 
 class ExplorerKeys(BlockSettings):
-    """Keys of the explorers: needed only for addresses of their networks; Bitcoin needs none."""
+    """Keys of the explorers: needed only for addresses of their networks; Bitcoin needs none,
+    TON works without one (slower: the public limit).
+    """
 
     tronscan_credential_id: str = credential_field(
         "Ключ Tronscan (для адресов TRON)", TRONSCAN_CREDENTIAL, default=""
@@ -81,12 +85,17 @@ class ExplorerKeys(BlockSettings):
     etherscan_credential_id: str = credential_field(
         "Ключ Etherscan (для адресов Ethereum)", ETHERSCAN_CREDENTIAL, default=""
     )
+    # Optional, so the versions stay (TZ-controls, этап 7).
+    tonapi_credential_id: str = credential_field(
+        "Ключ TonAPI (для адресов TON, необязательно)", TONAPI_CREDENTIAL, default=""
+    )
 
     def credential_for(self, network: Network) -> UUID | None:
         """Credential of the explorer of a network (``None`` — not chosen, or Bitcoin)."""
         value = {
             Network.TRON: self.tronscan_credential_id,
             Network.ETHEREUM: self.etherscan_credential_id,
+            Network.TON: self.tonapi_credential_id,
         }.get(network, "")
         try:
             return UUID(value.strip()) if value.strip() else None
@@ -98,7 +107,10 @@ class WalletSource(ExplorerKeys):
     """Wallets of a node: one address, or rows of a sheet with a column of addresses."""
 
     address: TextValue = template_field(
-        "Адрес кошелька", default="", examples=["TQ…", "0x…", "bc1…"], description="T… / 0x… / bc1…"
+        "Адрес кошелька",
+        default="",
+        examples=["TQ…", "0x…", "bc1…", "UQ…"],
+        description="T… / 0x… / bc1… / EQ…, UQ…",
     )
     rows: ListValue = list_template_field(
         "Или строки таблицы",

@@ -16,6 +16,7 @@ from allautimize.application.blocks.base import FatalError
 
 __all__ = [
     "render_items",
+    "render_item_value",
     "OPERATORS",
     "NUMERIC_OPERATORS",
     "TextValue",
@@ -186,6 +187,21 @@ def render_items(template: Any, data: dict[str, Any]) -> Any:
     if whole is not None:
         return value_of(whole)
     return _ITEM_TEMPLATE.sub(lambda match: as_text(value_of(match)), template)
+
+
+def render_item_value(value: Any, data: dict[str, Any]) -> Any:
+    """:func:`render_items` in every text of a value: a list of «Параметры», a record.
+
+    Raises:
+        FatalError: The element has no such field.
+    """
+    if isinstance(value, str):
+        return render_items(value, data)
+    if isinstance(value, dict):
+        return {key: render_item_value(item, data) for key, item in value.items()}
+    if isinstance(value, list):
+        return [render_item_value(item, data) for item in value]
+    return value
 
 
 def _is_empty(value: Any) -> bool:

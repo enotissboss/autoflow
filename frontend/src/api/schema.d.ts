@@ -1257,8 +1257,10 @@ export interface paths {
         post?: never;
         /**
          * Удалить подключение
-         * @description Если подключение используется в схеме автоматизации (в черновике или в работающей версии) — 409,
-         *     то же число, что `used_in_automations`. Требует подтверждения в UI.
+         * @description Подключение удаляется, ссылки на него очищаются в черновиках автоматизаций.
+         *     Затронутые автоматизации выключаются; опубликованные версии сохраняются для истории.
+         *     Для повторного запуска нужно выбрать другое подключение и опубликовать схему.
+         *     Требует подтверждения в UI.
          */
         delete: operations["deleteCredential"];
         options?: never;
@@ -5043,7 +5045,6 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
         };
     };
     updateCredential: {

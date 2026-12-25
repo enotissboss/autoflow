@@ -1416,6 +1416,29 @@ body {
   min-width: 0;
   flex: 1;
 }
+/* «i» у блока, чьё название не говорит точно, что он делает: описание — всплывающим полем. */
+.aa-palette-item__hint {
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  margin-left: 6px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-size: 10px;
+  font-style: italic;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: 1px;
+  opacity: 0.5;
+}
+.aa-palette-item:hover .aa-palette-item__hint {
+  opacity: 0.9;
+}
+.aa-palette-hint {
+  font-size: var(--mantine-font-size-xs);
+  line-height: 1.45;
+}
 .aa-shape-icon {
   flex: none;
   width: 16px;
@@ -1597,4 +1620,51 @@ body.af-editor-open {
   width: 8px;
   height: 8px;
   border-radius: 2px;
+}
+
+/* Редкое поле блока, добавленное через «+ Добавить параметр»: крестик «убрать» в углу. */
+.aa-advanced-field {
+  position: relative;
+}
+.aa-advanced-field__remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  border: 0;
+  background: none;
+  color: var(--mantine-color-dimmed);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.aa-advanced-field__remove:hover {
+  color: var(--mantine-color-red-6);
+}
+.aa-add-param {
+  border: 1px dashed var(--mantine-color-violet-5);
+}
+
+/* Палитра: семейство блоков и его действия. */
+.aa-palette-family__count {
+  margin-left: auto;
+  padding-left: 6px;
+  font-size: 11px;
+  color: var(--mantine-color-dimmed);
+  white-space: nowrap;
+}
+.aa-palette-family__actions {
+  padding-left: 14px;
+  border-left: 1px solid var(--mantine-color-default-border);
+  margin-left: 10px;
+}
+.aa-palette-row--action .aa-palette-item {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+/* «Telegram · Фото»: семейство на узле — тише, чем действие. */
+.aa-node__family {
+  font-weight: 500;
+  opacity: 0.6;
 }

@@ -118,6 +118,16 @@ class AutomationRepository(BaseRepository):
     personal and of the user's groups); ``owner_id=None`` is an admin, who sees all.
     """
 
+    async def _without_deleted_credentials(self, conn: asyncpg.Connection, graph: Graph) -> Graph:
+        """Keep stale editors from restoring references to credentials already deleted."""
+        rows = await conn.fetch(
+            """SELECT c.id FROM credentials c WHERE c.deleted_at IS NOT NULL
+               AND jsonb_path_exists($1::jsonb, '$.nodes[*].settings.* ? (@ == $id)',
+                                     jsonb_build_object('id', c.id::text))""",
+            graph,
+        )
+        return remap_credentials(graph, {str(row["id"]): None for row in rows}) if rows else graph
+
     @handle_exception
     async def create(self, cmd: CreateAutomationCommand) -> Automation:
         """Create an automation with an empty draft.
@@ -261,6 +271,7 @@ class AutomationRepository(BaseRepository):
             RETURNING {_AUTOMATION_COLUMNS}
         """
         async with self.session_factory() as conn:
+            graph = await self._without_deleted_credentials(conn, graph)
             row = await conn.fetchrow(query, automation_id, owner_id, graph, expected_revision)
             if row is None:
                 exists = await conn.fetchval(
@@ -471,7 +482,12 @@ class AutomationRepository(BaseRepository):
                 draft_updated_at = now(), updated_at = now()
             WHERE id = $1 AND deleted_at IS NULL AND draft_graph IS DISTINCT FROM $2::jsonb
         """
-        async with self.session_factory() as conn:
+        async with self.session_factory() as conn, conn.transaction():
+            # Serialize with credential deletion before reading deleted keys.
+            await conn.fetchrow(
+                "SELECT id FROM automations WHERE id = $1 FOR UPDATE", automation_id
+            )
+            graph = await self._without_deleted_credentials(conn, graph)
             await conn.execute(query, automation_id, graph)
 
     @handle_exception

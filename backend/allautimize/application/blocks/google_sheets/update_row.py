@@ -126,6 +126,7 @@ class WriteCell(GoogleSheetsBlock[WriteCellSettings, WriteCellOutput]):
     description: ClassVar[str] = "Записывает одно значение в ячейку, например «Итоги!B2»."
     Settings = WriteCellSettings
     Output = WriteCellOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"updated_range"})
 
     async def call(
         self, sheets: SheetsClient, settings: WriteCellSettings

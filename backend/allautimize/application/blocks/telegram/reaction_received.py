@@ -1,6 +1,7 @@
 """Trigger ``telegram.reaction_received`` («Реакция»): a reaction on a message in a chat.
 
-The bot must be an administrator of the group: otherwise Telegram does not send reactions.
+A bot must be an administrator of the group: otherwise Telegram does not send reactions. An
+account (TZ-aurora, этап 5) sees the recent reactions of the group messages it gets.
 """
 
 from typing import Any, ClassVar
@@ -8,16 +9,13 @@ from typing import Any, ClassVar
 from pydantic import Field, ValidationError, field_validator
 
 from allautimize.application.blocks.base import BlockOutput, TriggerBlock, TriggerEvent, TriggerKind
-from allautimize.application.blocks.telegram.base import (
-    TELEGRAM_BOT_CREDENTIAL,
-    TelegramOnlyBotSettings,
-)
+from allautimize.application.blocks.telegram.base import TELEGRAM_CREDENTIAL, TelegramBotSettings
 from allautimize.application.blocks.telegram.message_received import TelegramUser
 
 __all__ = ["ReactionReceived", "ReactionReceivedSettings", "ReactionReceivedOutput"]
 
 
-class ReactionReceivedSettings(TelegramOnlyBotSettings):
+class ReactionReceivedSettings(TelegramBotSettings):
     """Settings of ``telegram.reaction_received``."""
 
     chat_ids: list[int] = Field(default_factory=list, title="Чаты (пусто — все)")
@@ -52,12 +50,13 @@ class ReactionReceived(TriggerBlock[ReactionReceivedSettings, ReactionReceivedOu
     title: ClassVar[str] = "Реакция в Telegram"
     description: ClassVar[str] = (
         "Запускает автоматизацию, когда на сообщение в чате поставили реакцию. "
-        "Бот должен быть администратором группы."
+        "Бот должен быть администратором группы; аккаунту достаточно состоять в ней."
     )
-    credential_type: ClassVar[str | None] = TELEGRAM_BOT_CREDENTIAL
+    credential_type: ClassVar[str | None] = TELEGRAM_CREDENTIAL
     trigger_kind: ClassVar[TriggerKind] = TriggerKind.TELEGRAM_REACTION
     Settings = ReactionReceivedSettings
     Output = ReactionReceivedOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"emoji"})
 
     def matches(
         self, settings: ReactionReceivedSettings, event: TriggerEvent

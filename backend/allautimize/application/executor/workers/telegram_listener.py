@@ -2,7 +2,7 @@
 
 import asyncio
 import contextlib
-from typing import ClassVar
+from typing import Any, ClassVar
 from uuid import UUID
 
 from dishka import AsyncContainer
@@ -13,8 +13,9 @@ from allautimize.application.blocks.base import (
     TriggerEvent,
     TriggerKind,
 )
+from allautimize.application.blocks.telegram.message_received import ALBUM_PARTS, IS_EDIT
 from allautimize.application.clients.bot import TelegramBotClient, TelegramBots, TelegramUpdate
-from allautimize.application.clients.telegram_user import TelegramAccounts
+from allautimize.application.clients.telegram_user import TelegramAccounts, TelegramUserClient
 from allautimize.application.executor.context import CredentialSecrets
 from allautimize.application.executor.metrics import ExecutorMetrics
 from allautimize.application.executor.run_starter import RunStarter
@@ -32,9 +33,73 @@ from allautimize.application.repositories.redis.locks import RedisLock
 from allautimize.application.repositories.redis.trigger_cursors import TriggerCursors
 from allautimize.core.logger import get_logger
 
-__all__ = ["TelegramListener"]
+__all__ = [
+    "TelegramListener",
+    "album_key",
+    "join_album",
+    "joins_albums",
+    "fills_reply",
+    "ALBUM_WAIT",
+]
 
 logger = get_logger(__name__)
+
+#: float: How long the parts of an album are waited for after the last one, seconds.
+ALBUM_WAIT = 2.0
+
+
+def album_key(update: TelegramUpdate) -> str | None:
+    """Album of a message (chat and ``media_group_id``); ``None`` — not a part of an album."""
+    message = update.message
+    if message is None or not message.get("media_group_id"):
+        return None
+    chat = message.get("chat") or {}
+    return f"{chat.get('id')}:{message['media_group_id']}"
+
+
+def joins_albums(trigger: ActiveTrigger) -> bool:
+    """Whether a trigger takes an album as one message (setting «Альбом» of the trigger)."""
+    return getattr(trigger.settings, "albums", "") == "join"
+
+
+def fills_reply(trigger: ActiveTrigger, chat_id: Any) -> bool:
+    """Whether a trigger of an account wants the replied message of a chat (TZ-aurora, этап 3).
+
+    Only the chats of the trigger count: a reply elsewhere costs no request to Telegram.
+    """
+    settings = trigger.settings
+    if not getattr(settings, "fill_reply", False):
+        return False
+    chats = getattr(settings, "chat_ids", None) or []
+    return (not chats or chat_id in chats) and chat_id not in getattr(
+        settings, "exclude_chat_ids", []
+    )
+
+
+def join_album(parts: list[TelegramUpdate]) -> TelegramUpdate:
+    """One message of the parts of an album: the first part, the caption of the album and all
+    parts (``ALBUM_PARTS``) by order; one run for the album (key ``album<chat>_<group>``).
+    """
+    ordered = sorted(parts, key=lambda u: int((u.message or {}).get("message_id", 0)))
+    messages = [u.message or {} for u in ordered]
+    first = dict(messages[0])
+    caption = next(
+        (
+            str(m.get("caption") or m.get("text") or "")
+            for m in messages
+            if m.get("caption") or m.get("text")
+        ),
+        "",
+    )
+    first.pop("text", None)
+    first["caption"] = caption
+    first[ALBUM_PARTS] = messages
+    chat = (first.get("chat") or {}).get("id")
+    return TelegramUpdate(
+        update_id=ordered[0].update_id,
+        message=first,
+        key=f"album{chat}_{first.get('media_group_id')}",
+    )
 
 
 class TelegramListener(BaseWorker):
@@ -101,6 +166,9 @@ class TelegramListener(BaseWorker):
         self._sessions: dict[UUID, str] = {}
         # Bots with waiting runs → owner of the waits; refreshed every iteration.
         self._wait_owners: dict[UUID, UUID] = {}
+        # Parts of albums being collected and the tasks that send them on (key — bot, album).
+        self._albums: dict[tuple[UUID, str], list[TelegramUpdate]] = {}
+        self._album_tasks: dict[tuple[UUID, str], asyncio.Task[None]] = {}
 
     async def iteration(self, request: AsyncContainer) -> None:
         """Start pollings of new bots and stop pollings of bots without subscribers."""
@@ -119,8 +187,9 @@ class TelegramListener(BaseWorker):
 
     async def on_stop(self) -> None:
         """Stop all pollings; each one frees its lock."""
-        tasks = list(self._pollings.values())
+        tasks = list(self._pollings.values()) + list(self._album_tasks.values())
         self._pollings.clear()
+        self._album_tasks.clear()
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
@@ -206,7 +275,10 @@ class TelegramListener(BaseWorker):
             session = secret.session.get_secret_value()
             self._sessions[credential_id] = session
             updates = await self._accounts.updates(
-                secret.api_id, secret.api_hash.get_secret_value(), session, self.POLL_TIMEOUT
+                secret.api_id,
+                secret.api_hash.get_secret_value(),
+                session,
+                self.POLL_TIMEOUT,
             )
         if subscribers:
             await (await request.get(AutomationRepository)).set_trigger_error(
@@ -227,14 +299,95 @@ class TelegramListener(BaseWorker):
             for w in await (await request.get(WaitRepository)).list_for_credential(credential_id)
             if w.owner_id == owner_id
         ]
+        await self._fill_replies(secret, updates, mine)
         for update in updates:
             if update.callback is not None and bot is not None:
                 # Telegram waits for the answer to a button press for a few seconds only.
                 await self._client.answer_callback(bot, str(update.callback.get("id", "")))
-            await self._handle(starter, credential_id, update, mine)
+            album = album_key(update) is not None
+            if album and any(joins_albums(s) for s in mine):
+                self._collect(credential_id, update)  # these triggers get the album at once
+            # Other triggers and the waits get every part, as before (TZ-controls, этап 1).
+            parts = [s for s in mine if not joins_albums(s)] if album else mine
+            await self._handle(starter, credential_id, update, parts)
             waits = await self._resolve_waits(resolver, update, waits)
             if bot is not None:
                 await cursors.set_telegram_offset(str(credential_id), update.update_id + 1)
+
+    async def _fill_replies(
+        self, secret: Any, updates: list[TelegramUpdate], triggers: list[ActiveTrigger]
+    ) -> None:
+        """Text and author of the replied messages for the triggers of an account that want them.
+
+        An account gets only the id of the message a reply answers; one request reads it.
+        A failed reading leaves the id only, as before: the run starts anyway. A bot (its
+        ``secret`` is a token) gets the replied message itself.
+        """
+        if isinstance(secret, str) or not any(
+            getattr(t.settings, "fill_reply", False) for t in triggers
+        ):
+            return
+        reader = TelegramUserClient(self._accounts)
+        account: Any = None
+        for update in updates:
+            message = update.message or update.edited or {}
+            reply = message.get("reply_to_message") or {}
+            chat_id = (message.get("chat") or {}).get("id")
+            if not reply.get("message_id") or "from" in reply or not isinstance(chat_id, int):
+                continue
+            if not any(fills_reply(t, chat_id) for t in triggers):
+                continue
+            try:
+                account = account or await self._accounts.get(
+                    secret.api_id,
+                    secret.api_hash.get_secret_value(),
+                    secret.session.get_secret_value(),
+                )
+                chain = await reader.message_chain(account, chat_id, int(reply["message_id"]), 0)
+            except (FatalError, RetryableError) as error:
+                logger.warning(
+                    "The replied message is not read.",
+                    extra={"context": {"chat_id": chat_id, "error": str(error)}},
+                )
+                continue
+            if chain:
+                message["reply_to_message"] = chain[0]
+
+    def _collect(self, credential_id: UUID, update: TelegramUpdate) -> None:
+        """Keep a part of an album; the album goes on :data:`ALBUM_WAIT` after its last part.
+
+        One instance polls a bot (the polling lock), so the parts are kept in memory. An album
+        whose parts came before a restart and the rest after it goes on in two parts.
+        """
+        key = (credential_id, album_key(update) or "")
+        self._albums.setdefault(key, []).append(update)
+        task = self._album_tasks.pop(key, None)
+        if task is not None:
+            task.cancel()
+        self._album_tasks[key] = asyncio.create_task(
+            self._flush_album(key), name=f"telegram:album:{key[1]}"
+        )
+
+    async def _flush_album(self, key: tuple[UUID, str]) -> None:
+        """Start the automations that take an album at once (the waits got its parts)."""
+        await asyncio.sleep(ALBUM_WAIT)
+        self._album_tasks.pop(key, None)
+        parts = self._albums.pop(key, [])
+        credential_id = key[0]
+        owner_id = self._owner(credential_id)
+        if not parts or owner_id is None:
+            return
+        album = join_album(parts)
+        subscribers = self._manager.telegram_subscribers().get(credential_id, [])
+        joiners = [s for s in subscribers if s.owner_id == owner_id and joins_albums(s)]
+        try:
+            async with self._container() as request:
+                await self._handle(await request.get(RunStarter), credential_id, album, joiners)
+        except Exception:  # boundary: the album is lost, the polling goes on
+            logger.exception(
+                "Telegram album is not handled.",
+                extra={"context": {"credential_id": str(credential_id), "album": key[1]}},
+            )
 
     @staticmethod
     async def _handle(
@@ -246,6 +399,9 @@ class TelegramListener(BaseWorker):
         """Start the automations whose triggers fit the update."""
         if update.message is not None:
             event = TriggerEvent(TriggerKind.TELEGRAM_MESSAGE, update.message)
+        elif update.edited is not None:
+            # An edit is a message marked so: only the triggers that ask for edits take it.
+            event = TriggerEvent(TriggerKind.TELEGRAM_MESSAGE, {**update.edited, IS_EDIT: True})
         elif update.reaction is not None:
             event = TriggerEvent(TriggerKind.TELEGRAM_REACTION, update.reaction)
         elif update.callback is not None:
@@ -299,10 +455,10 @@ class TelegramListener(BaseWorker):
                 result = block.on_event(block.parse_settings(wait.settings), event)
             except FatalError:
                 result = None  # settings of an old version: the deadline resolves the wait
-            if result is None:
-                left.append(wait)
-            else:
+            if result is not None:
                 await resolver.event(wait, result)
+            elif not await resolver.answer(wait, event):
+                left.append(wait)
         return left
 
     @staticmethod

@@ -8,6 +8,7 @@ from allautimize.application.models.db.credentials import (
     CredentialSecret,
     CredentialUsage,
 )
+from allautimize.application.repositories.postgresql.automations import remap_credentials
 from allautimize.application.repositories.postgresql.base_repository import BaseRepository
 from allautimize.application.repositories.postgresql.handlers.handle_exception import (
     handle_exception,
@@ -16,19 +17,22 @@ from allautimize.core.models.exceptions.repository import EmptyResult
 
 __all__ = ["CredentialRepository"]
 
+#: str: A setting of a node holds the credential: ``credential_id`` and the other credential
+#: fields too (``tronscan_credential_id``, ``jira_credential_id``…). An id is a UUID: no other
+#: setting equals it by chance.
+_NODE_USES = "'$.nodes[*].settings.* ? (@ == $id)'"
+
 #: str: Not deleted automations whose draft or running version refers to the credential
-#: ``c`` in ``settings.credential_id`` of any node (FROM and WHERE, without SELECT).
-_USING_AUTOMATIONS = """
+#: ``c`` in any setting of any node (FROM and WHERE, without SELECT).
+_USING_AUTOMATIONS = f"""
      FROM automations a
      LEFT JOIN automation_versions v
             ON v.automation_id = a.id AND v.version = a.active_version
      WHERE a.deleted_at IS NULL
        AND a.group_id IS NOT DISTINCT FROM c.group_id
        AND (c.group_id IS NOT NULL OR a.owner_id = c.owner_id)
-       AND (jsonb_path_exists(a.draft_graph, '$.nodes[*].settings.credential_id ? (@ == $id)',
-                              jsonb_build_object('id', c.id::text))
-            OR coalesce(jsonb_path_exists(v.graph,
-                                          '$.nodes[*].settings.credential_id ? (@ == $id)',
+       AND (jsonb_path_exists(a.draft_graph, {_NODE_USES}, jsonb_build_object('id', c.id::text))
+            OR coalesce(jsonb_path_exists(v.graph, {_NODE_USES},
                                           jsonb_build_object('id', c.id::text)), false))
 """
 
@@ -249,14 +253,56 @@ class CredentialRepository(BaseRepository):
         return Credential.model_validate(dict(row))
 
     @handle_exception
-    async def soft_delete(self, credential_id: UUID, owner_id: UUID) -> None:
-        """Mark the credential deleted. The caller checks ``used_in_automations`` (409).
+    async def soft_delete(self, credential_id: UUID, owner_id: UUID) -> list[tuple[UUID, UUID]]:
+        """Delete and detach a credential atomically; return switched-off automations.
+
+        Published versions stay immutable. Bump draft revisions even when only a
+        published version uses the key: editors must reload and publish a fixed draft.
 
         Raises:
             EmptyResult: No such credential.
         """
-        query = f"UPDATE credentials AS c SET deleted_at = now() WHERE {_VISIBLE}"
-        async with self.session_factory() as conn:
-            result = await conn.execute(query, credential_id, owner_id)
-        if result == "UPDATE 0":
-            raise EmptyResult
+        deactivated: list[tuple[UUID, UUID]] = []
+        async with self.session_factory() as conn, conn.transaction():
+            credential = await conn.fetchrow(
+                f"SELECT c.group_id FROM credentials c WHERE {_VISIBLE} FOR UPDATE",
+                credential_id,
+                owner_id,
+            )
+            if credential is None:
+                raise EmptyResult
+            rows = await conn.fetch(
+                f"""SELECT a.id, a.owner_id, a.status, a.draft_graph
+                    FROM automations a
+                    WHERE a.group_id IS NOT DISTINCT FROM $3::uuid
+                      AND ($3::uuid IS NOT NULL OR a.owner_id = $2)
+                      AND (jsonb_path_exists(a.draft_graph, {_NODE_USES},
+                                            jsonb_build_object('id', $1::text))
+                           OR EXISTS (
+                               SELECT 1 FROM automation_versions v
+                               WHERE v.automation_id = a.id
+                                 AND v.version IN (a.active_version, a.latest_version)
+                                 AND jsonb_path_exists(v.graph, {_NODE_USES},
+                                                       jsonb_build_object('id', $1::text))))
+                    ORDER BY a.id FOR UPDATE OF a""",
+                str(credential_id),
+                owner_id,
+                credential["group_id"],
+            )
+            for row in rows:
+                await conn.execute(
+                    """UPDATE automations SET draft_graph = $2,
+                           draft_revision = draft_revision + 1, draft_updated_at = now(),
+                           status = 'inactive', active_version = NULL, updated_at = now()
+                       WHERE id = $1""",
+                    row["id"],
+                    remap_credentials(row["draft_graph"], {str(credential_id): None}),
+                )
+                if row["status"] == "active":
+                    deactivated.append((row["id"], row["owner_id"]))
+            await conn.execute(
+                f"UPDATE credentials AS c SET deleted_at = now() WHERE {_VISIBLE}",
+                credential_id,
+                owner_id,
+            )
+        return deactivated

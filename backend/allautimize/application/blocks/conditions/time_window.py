@@ -52,6 +52,7 @@ class TimeWindow(PureCondition[TimeWindowSettings, ConditionOutput]):
 
     type: ClassVar[str] = "condition.time"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"timezone"})
     title: ClassVar[str] = "Время и день"
     description: ClassVar[str] = (
         "Проверяет, что сейчас между двумя временами в выбранные дни недели, в своём часовом поясе."

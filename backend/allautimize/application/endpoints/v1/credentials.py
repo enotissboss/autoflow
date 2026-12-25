@@ -150,7 +150,7 @@ async def transfer_credential(
     status_code=status.HTTP_204_NO_CONTENT,
     operation_id="deleteCredential",
     summary="Удалить подключение",
-    responses={**_NOT_FOUND, status.HTTP_409_CONFLICT: {"model": Error}},
+    responses=_NOT_FOUND,
 )
 @inject
 async def delete_credential(
@@ -158,7 +158,7 @@ async def delete_credential(
     service: FromDishka[CredentialService],
     user: db.User = Depends(current_user),
 ) -> Response:
-    """409, если подключение используется в схемах автоматизаций."""
+    """Удалить подключение, очистить черновики и выключить затронутые автоматизации."""
     await service.delete(user, credential_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

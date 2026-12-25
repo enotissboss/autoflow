@@ -48,7 +48,18 @@ export function useDeleteCredential() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => unwrap(api.DELETE("/api/v1/credentials/{credential_id}", path(id))),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["credentials"] }),
+    onSuccess: async () => {
+      await Promise.all(
+        [
+          "credentials",
+          "credential-usages",
+          "automations",
+          "automation",
+          "dashboard",
+          "recent-automations",
+        ].map((key) => qc.invalidateQueries({ queryKey: [key] })),
+      );
+    },
   });
 }
 
@@ -142,7 +153,9 @@ export function useTelegramAccountLogin() {
       ).then(done),
   });
   const cancel = (loginId: string) =>
-    api.DELETE("/api/v1/credentials/telegram-account/login/{login_id}", loginPath(loginId)).catch(() => undefined);
+    api
+      .DELETE("/api/v1/credentials/telegram-account/login/{login_id}", loginPath(loginId))
+      .catch(() => undefined);
   return { start, code, password, cancel };
 }
 

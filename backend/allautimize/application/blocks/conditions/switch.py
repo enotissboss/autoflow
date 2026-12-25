@@ -51,6 +51,7 @@ class Switch(PureCondition[SwitchSettings, SwitchOutput]):
 
     type: ClassVar[str] = "condition.switch"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"case_sensitive"})
     title: ClassVar[str] = "Развилка"
     description: ClassVar[str] = (
         "Выход на каждое значение («Жалоба», «Вопрос», «Заказ») и «Другое»."
@@ -61,6 +62,7 @@ class Switch(PureCondition[SwitchSettings, SwitchOutput]):
     )
     Settings = SwitchSettings
     Output = SwitchOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"matched"})
 
     def decide(self, settings: SwitchSettings) -> BlockResult[SwitchOutput]:
         """The first value equal to the checked one (spaces around do not matter)."""

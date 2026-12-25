@@ -36,7 +36,13 @@ from allautimize.application.blocks.telegram.base import (
 )
 from allautimize.application.blocks.telegram.message_received import TelegramUser
 from allautimize.application.blocks.telegram.send_message import MAX_TEXT_LENGTH
-from allautimize.application.blocks.telegram.wait_message import wait_minutes_field
+from allautimize.application.blocks.telegram.wait_message import (
+    remind_minutes_field,
+    remind_text_field,
+    remind_times_field,
+    reminders,
+    wait_minutes_field,
+)
 
 __all__ = [
     "AskButtons",
@@ -46,6 +52,9 @@ __all__ = [
     "MAX_BUTTONS",
     "wait_callback",
     "send_callback",
+    "question_callback",
+    "question_prefix",
+    "button_texts",
 ]
 
 #: int: Most buttons under a message.
@@ -62,6 +71,18 @@ def _wait_tag(wait_key: str) -> str:
 def wait_callback(wait_key: str, index: int) -> str:
     """Callback data of a button of «Вопрос с кнопками»."""
     return f"w:{_wait_tag(wait_key)}:{index}"
+
+
+def question_prefix(wait_key: str) -> str:
+    """Start of the callback data of the buttons of «Вопросы с кнопками по списку»."""
+    return f"w:{_wait_tag(wait_key)}:"
+
+
+def question_callback(wait_key: str, question: int, button: int) -> str:
+    """Callback data of a button of a question of «Вопросы с кнопками по списку»:
+    ``w:<tag>:<question>:<button>`` (the press of one question is not taken by another).
+    """
+    return f"{question_prefix(wait_key)}{question}:{button}"
 
 
 def send_callback(index: int) -> str:
@@ -97,6 +118,10 @@ class AskButtonsSettings(TelegramOnlyBotSettings):
     timeout_minutes: int = wait_minutes_field()
     #: str: Filled by the engine (run and node), so the presses of this question are told apart.
     wait_key: str = Field(default="", json_schema_extra={"x-hidden": True})
+    # Optional, so the version stays 1 (TZ-controls, этап 6).
+    remind_times: int = remind_times_field()
+    remind_minutes: int = remind_minutes_field()
+    remind_text: str = remind_text_field("Пусто — вопрос ещё раз; кнопки — те же")
 
     @field_validator("buttons")
     @classmethod
@@ -135,6 +160,14 @@ class AskButtons(WaitBlock[AskButtonsSettings, PressOutput]):
 
     type: ClassVar[str] = "telegram.ask_buttons"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "timeout_minutes",
+            "remind_times",
+            "remind_minutes",
+            "remind_text",
+        }
+    )
     title: ClassVar[str] = "Вопрос с кнопками"
     description: ClassVar[str] = (
         "Отправляет вопрос с кнопками и ждёт нажатия (до 7 суток). "
@@ -148,15 +181,27 @@ class AskButtons(WaitBlock[AskButtonsSettings, PressOutput]):
     wait_key_setting: ClassVar[str | None] = "wait_key"
     Settings = AskButtonsSettings
     Output = PressOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"button"})
 
     async def start(self, settings: AskButtonsSettings, ctx: ExecutionContext) -> None:
         """Send the question with the buttons (once, not when a paused run is picked up again)."""
+        await self._ask(settings, ctx, settings.text)
+
+    async def remind(self, settings: AskButtonsSettings, ctx: ExecutionContext) -> None:
+        """Ask again (or the reminder text) with the same buttons: a press under any of the
+        messages goes on with the run.
+        """
+        await self._ask(settings, ctx, settings.remind_text.strip() or settings.text)
+
+    @staticmethod
+    async def _ask(settings: AskButtonsSettings, ctx: ExecutionContext, text: str) -> None:
+        """Send a message with the buttons of the question."""
         bot = await ctx.telegram(settings.credential_id)
         buttons = [
-            (text, wait_callback(settings.wait_key, i)) for i, text in enumerate(settings.buttons)
+            (label, wait_callback(settings.wait_key, i)) for i, label in enumerate(settings.buttons)
         ]
         chat = await target_chat(bot, settings.to, settings.chat_id, settings.person, ctx)
-        await bot.send_message(chat, settings.text, None, buttons)
+        await bot.send_message(chat, text, None, buttons)
 
     async def wait_for(self, settings: AskButtonsSettings, ctx: ExecutionContext) -> WaitFor:
         """Wait for presses coming to the bot."""
@@ -165,6 +210,7 @@ class AskButtons(WaitBlock[AskButtonsSettings, PressOutput]):
             TriggerKind.TELEGRAM_CALLBACK,
             settings.credential_id,
             timedelta(minutes=settings.timeout_minutes),
+            **reminders(settings.remind_times, settings.remind_minutes),
         )
 
     def on_event(
@@ -214,6 +260,7 @@ class ButtonPressed(TriggerBlock[ButtonPressedSettings, PressOutput]):
     trigger_kind: ClassVar[TriggerKind] = TriggerKind.TELEGRAM_CALLBACK
     Settings = ButtonPressedSettings
     Output = PressOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"button"})
 
     def matches(self, settings: ButtonPressedSettings, event: TriggerEvent) -> PressOutput | None:
         """A press of a button of «Отправить сообщение» (not of «Вопрос с кнопками»)."""

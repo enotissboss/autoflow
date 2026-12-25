@@ -5,7 +5,8 @@ import { useEditorContext } from "./EditorContext";
 import { useEditorSettings } from "./editorSettings";
 import type { BlockFlowNode } from "./graphConvert";
 import { blockOf, portsOf } from "./blockCatalog";
-import { metaOf, type BlockMeta } from "./blockMeta";
+import { hintOf, metaOf, type BlockMeta } from "./blockMeta";
+import { familyOf } from "./families";
 import { splitKind } from "./splitNode";
 import { missingCredentials } from "../credentials/credentialFields";
 import { GUIDES } from "../credentials/guides";
@@ -69,8 +70,17 @@ function BlockNodeImpl({ id, data, selected }: NodeProps<BlockFlowNode>) {
     .filter(Boolean)
     .join(" ");
   const name = data.title || meta?.short || data.blockType;
+  // «Telegram · Фото»: семейство перед действием, если имя не своё. У ромба условия — без него: тесно.
+  const place = familyOf(data.blockType);
+  const family =
+    !data.title && place && place.family.actions.length > 1 && shape !== "condition"
+      ? place.family.title
+      : null;
   const split = onSplit ? splitKind({ id, data } as BlockFlowNode, blocks) : null;
-  const fullName = def ? def.title : `Неизвестный блок «${data.blockType}»`;
+  // Название, которое не говорит точно, что делает блок, — с описанием в подсказке узла.
+  const hint = def ? hintOf(def) : "";
+  const fullName = def ? (hint ? `${def.title}
+${hint}` : def.title) : `Неизвестный блок «${data.blockType}»`;
 
   return (
     <div
@@ -100,7 +110,10 @@ function BlockNodeImpl({ id, data, selected }: NodeProps<BlockFlowNode>) {
           size={14}
           className="aa-node__icon"
         />
-        <span className="aa-node__title">{name}</span>
+        <span className="aa-node__title">
+          {family && <span className="aa-node__family">{family} · </span>}
+          {name}
+        </span>
         {templatesAsCode && <span className="aa-node__id">{id}</span>}
       </div>
       {missing && onMissingCredential ? (

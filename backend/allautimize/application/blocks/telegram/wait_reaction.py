@@ -7,7 +7,7 @@ updates, and only to a bot that is an administrator of the group.
 from datetime import timedelta
 from typing import Any, ClassVar
 
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from allautimize.application.blocks.base import (
     TIMEOUT_PORT,
@@ -21,12 +21,17 @@ from allautimize.application.blocks.base import (
     WaitFor,
     template_field,
 )
-from allautimize.application.blocks.telegram.base import (
-    TELEGRAM_BOT_CREDENTIAL,
-    TelegramOnlyBotSettings,
-)
+from allautimize.application.blocks.telegram.base import TELEGRAM_CREDENTIAL, TelegramBotSettings
 from allautimize.application.blocks.telegram.message_received import TelegramUser
-from allautimize.application.blocks.telegram.wait_message import numeric_id, wait_minutes_field
+from allautimize.application.blocks.telegram.wait_message import (
+    check_remind_text,
+    numeric_id,
+    remind_minutes_field,
+    remind_text_field,
+    remind_times_field,
+    reminders,
+    wait_minutes_field,
+)
 
 __all__ = ["WaitReaction", "WaitReactionSettings", "WaitReactionOutput", "REACTION_PORT"]
 
@@ -34,7 +39,7 @@ __all__ = ["WaitReaction", "WaitReactionSettings", "WaitReactionOutput", "REACTI
 REACTION_PORT = "reaction"
 
 
-class WaitReactionSettings(TelegramOnlyBotSettings):
+class WaitReactionSettings(TelegramBotSettings):
     """Settings of ``telegram.wait_reaction``."""
 
     chat_id: str = template_field(
@@ -55,6 +60,15 @@ class WaitReactionSettings(TelegramOnlyBotSettings):
         examples=[["👍", "👎"]],
     )
     timeout_minutes: int = wait_minutes_field()
+    # Optional, so the version stays 1 (TZ-controls, этап 6).
+    remind_times: int = remind_times_field()
+    remind_minutes: int = remind_minutes_field()
+    remind_text: str = remind_text_field("Уйдёт ответом на сообщение, реакцию на которое ждём")
+
+    @model_validator(mode="after")
+    def _reminder(self) -> "WaitReactionSettings":
+        check_remind_text(self.remind_times, self.remind_text)
+        return self
 
     @field_validator("chat_id")
     @classmethod
@@ -88,26 +102,43 @@ class WaitReaction(WaitBlock[WaitReactionSettings, WaitReactionOutput]):
 
     type: ClassVar[str] = "telegram.wait_reaction"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "remind_times",
+            "remind_minutes",
+            "remind_text",
+        }
+    )
     title: ClassVar[str] = "Ждать реакцию"
     description: ClassVar[str] = (
         "Приостанавливает схему, пока на сообщение не поставят реакцию (до 7 суток). "
-        "Бот должен быть администратором группы. Выходы: «Реакция» и «Время вышло»."
+        "Бот должен быть администратором группы, аккаунту достаточно состоять в ней. "
+        "Выходы: «Реакция» и «Время вышло»."
     )
-    credential_type: ClassVar[str | None] = TELEGRAM_BOT_CREDENTIAL
+    credential_type: ClassVar[str | None] = TELEGRAM_CREDENTIAL
     ports: ClassVar[tuple[Port, ...]] = (
         Port(REACTION_PORT, "Реакция"),
         Port(TIMEOUT_PORT, "Время вышло"),
     )
     Settings = WaitReactionSettings
     Output = WaitReactionOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"emoji"})
 
     async def wait_for(self, settings: WaitReactionSettings, ctx: ExecutionContext) -> WaitFor:
-        """Wait for reactions coming to the bot; the bot must be of the owner."""
+        """Wait for reactions coming to the bot or the account; it must be of the owner."""
         await ctx.telegram(settings.credential_id)  # FatalError if not the owner's bot
         return WaitFor(
             TriggerKind.TELEGRAM_REACTION,
             settings.credential_id,
             timedelta(minutes=settings.timeout_minutes),
+            **reminders(settings.remind_times, settings.remind_minutes),
+        )
+
+    async def remind(self, settings: WaitReactionSettings, ctx: ExecutionContext) -> None:
+        """Remind with a reply to the message whose reaction is waited for."""
+        bot = await ctx.telegram(settings.credential_id)
+        await bot.send_message(
+            int(settings.chat_id), settings.remind_text, int(settings.message_id)
         )
 
     def on_event(

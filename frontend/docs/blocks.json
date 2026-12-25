@@ -1,5 +1,5 @@
 {
- "count": 68,
+ "count": 101,
  "sections": [
   {
    "slug": "triggers",
@@ -83,6 +83,46 @@
       {
        "path": "attachments",
        "title": "Вложения"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "flow.called",
+     "version": 1,
+     "title": "Вызвана из другой автоматизации",
+     "description": "Запускает автоматизацию из блока «Запустить для каждого» другой автоматизации: по запуску на каждый элемент списка. Автоматизация должна быть включена.",
+     "credential_type": null,
+     "settings": [],
+     "outputs": [
+      {
+       "path": "item",
+       "title": ""
+      },
+      {
+       "path": "index",
+       "title": "Номер элемента (с 1)"
+      },
+      {
+       "path": "total",
+       "title": "Сколько элементов в списке"
+      },
+      {
+       "path": "parent_automation_id",
+       "title": "Какая автоматизация запустила"
+      },
+      {
+       "path": "parent_execution_id",
+       "title": "Какой её запуск"
+      },
+      {
+       "path": "call_depth",
+       "title": "Глубина вызова"
       }
      ],
      "ports": [
@@ -309,6 +349,36 @@
        "title": "Кроме чатов",
        "description": "",
        "required": false
+      },
+      {
+       "name": "events",
+       "title": "Какие события",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "kind",
+       "title": "Какие сообщения",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "thread_id",
+       "title": "Только в топике или ветке (ID, 0 — везде)",
+       "description": "ID топика супергруппы или поста канала в группе обсуждения",
+       "required": false
+      },
+      {
+       "name": "albums",
+       "title": "Альбом",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "fill_reply",
+       "title": "Аккаунт: текст и автор сообщения, на которое ответили",
+       "description": "Бот получает их сам; аккаунту нужен ещё один запрос на каждый ответ",
+       "required": false
       }
      ],
      "outputs": [
@@ -361,6 +431,118 @@
        "title": ""
       },
       {
+       "path": "message.reply_to",
+       "title": "На какое сообщение ответили"
+      },
+      {
+       "path": "message.reply_to.message_id",
+       "title": "0 — не ответ"
+      },
+      {
+       "path": "message.reply_to.text",
+       "title": "Текст или подпись"
+      },
+      {
+       "path": "message.reply_to.from",
+       "title": ""
+      },
+      {
+       "path": "message.thread_id",
+       "title": "Топик или ветка комментариев к посту канала (0 — нет)"
+      },
+      {
+       "path": "message.is_channel_post",
+       "title": "Пост канала, который сам пришёл в группу обсуждения"
+      },
+      {
+       "path": "message.sender_chat",
+       "title": "Канал, от имени которого пишут"
+      },
+      {
+       "path": "message.sender_chat.id",
+       "title": ""
+      },
+      {
+       "path": "message.sender_chat.type",
+       "title": ""
+      },
+      {
+       "path": "message.sender_chat.title",
+       "title": "Название группы или канала"
+      },
+      {
+       "path": "message.media_group_id",
+       "title": "Альбом (пусто — не альбом)"
+      },
+      {
+       "path": "message.document",
+       "title": ""
+      },
+      {
+       "path": "message.document.file_id",
+       "title": "Для скачивания и отправки"
+      },
+      {
+       "path": "message.document.file_name",
+       "title": ""
+      },
+      {
+       "path": "message.document.mime_type",
+       "title": ""
+      },
+      {
+       "path": "message.document.is_image",
+       "title": "Картинка, присланная файлом"
+      },
+      {
+       "path": "message.pinned",
+       "title": "Сообщение, которое закрепили"
+      },
+      {
+       "path": "message.pinned.message_id",
+       "title": "0 — не ответ"
+      },
+      {
+       "path": "message.pinned.text",
+       "title": "Текст или подпись"
+      },
+      {
+       "path": "message.pinned.from",
+       "title": ""
+      },
+      {
+       "path": "message.content",
+       "title": "Что пришло: text, photo, video_note (кружок), video, animation (гифка), voice, document (файл); пусто — другое"
+      },
+      {
+       "path": "message.media",
+       "title": "Кружок, видео, гифка или голосовое"
+      },
+      {
+       "path": "message.media.file_id",
+       "title": "Для скачивания и отправки"
+      },
+      {
+       "path": "message.media.duration",
+       "title": "Длительность, секунд"
+      },
+      {
+       "path": "message.media.mime_type",
+       "title": ""
+      },
+      {
+       "path": "message.link",
+       "title": "Ссылка на сообщение (в личном чате — пусто)"
+      },
+      {
+       "path": "message.reactions",
+       "title": "Реакции (видит только аккаунт)"
+      },
+      {
+       "path": "message.is_edit",
+       "title": "Пришло как изменение сообщения"
+      },
+      {
        "path": "text",
        "title": "Текст или подпись к фото"
       },
@@ -387,6 +569,14 @@
       {
        "path": "photo.height",
        "title": ""
+      },
+      {
+       "path": "photos",
+       "title": "Фото альбома по порядку (или одно)"
+      },
+      {
+       "path": "message_ids",
+       "title": "Все сообщения альбома (или одно)"
       }
      ],
      "ports": [
@@ -400,12 +590,12 @@
      "type": "telegram.reaction_received",
      "version": 1,
      "title": "Реакция в Telegram",
-     "description": "Запускает автоматизацию, когда на сообщение в чате поставили реакцию. Бот должен быть администратором группы.",
-     "credential_type": "telegram_bot",
+     "description": "Запускает автоматизацию, когда на сообщение в чате поставили реакцию. Бот должен быть администратором группы; аккаунту достаточно состоять в ней.",
+     "credential_type": "telegram",
      "settings": [
       {
        "name": "credential_id",
-       "title": "Бот",
+       "title": "Бот или аккаунт",
        "description": "",
        "required": true
       },
@@ -519,6 +709,24 @@
        "title": "Ждать не дольше, минут (до 7 суток — 10080)",
        "description": "",
        "required": false
+      },
+      {
+       "name": "remind_times",
+       "title": "Если нет ответа — напомнить, раз",
+       "description": "0 — не напоминать. Напоминания идут, пока не вышло «Ждать не дольше»",
+       "required": false
+      },
+      {
+       "name": "remind_minutes",
+       "title": "Напоминать каждые, минут",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "remind_text",
+       "title": "Текст напоминания",
+       "description": "Пусто — вопрос ещё раз; кнопки — те же",
+       "required": false
       }
      ],
      "outputs": [
@@ -559,6 +767,203 @@
       {
        "id": "timeout",
        "title": "Время вышло"
+      }
+     ]
+    },
+    {
+     "type": "telegram.ask_each",
+     "version": 1,
+     "title": "Вопросы с кнопками по списку",
+     "description": "Вопрос с кнопками на каждый элемент списка (до 50): подтвердить каждую оплату. Дальше — когда ответили на все или вышло время.",
+     "credential_type": "telegram_bot",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Бот",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "На каждый элемент: {{ item.поле }} — элемент, {{ index }} — номер",
+       "required": true
+      },
+      {
+       "name": "to",
+       "title": "Куда",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "chat_id",
+       "title": "Куда отправить",
+       "description": "Число (группы — с минусом) или @username канала",
+       "required": false
+      },
+      {
+       "name": "person",
+       "title": "Кому: @username или ID",
+       "description": "Бот пишет только тем, кто уже начинал с ним диалог",
+       "required": false
+      },
+      {
+       "name": "text",
+       "title": "Вопрос",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "thread_id",
+       "title": "Топик (ID, пусто — общий чат)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "buttons",
+       "title": "Кнопки",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "timeout_minutes",
+       "title": "Ждать не дольше, минут (до 7 суток — 10080)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "pause_ms",
+       "title": "Пауза между сообщениями, мс",
+       "description": "В группу Telegram пускает около 20 сообщений в минуту",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "answers",
+       "title": ""
+      },
+      {
+       "path": "answered_count",
+       "title": "Ответили"
+      },
+      {
+       "path": "total",
+       "title": "Вопросов"
+      }
+     ],
+     "ports": [
+      {
+       "id": "done",
+       "title": "Ответили на все"
+      },
+      {
+       "id": "timeout",
+       "title": "Время вышло"
+      }
+     ]
+    },
+    {
+     "type": "telegram.call",
+     "version": 1,
+     "title": "Позвонить в Telegram",
+     "description": "Аккаунт звонит человеку, чтобы он срочно посмотрел уведомление: телефон звонит, разговора нет. Выходы «Взял трубку» и «Не ответил».",
+     "credential_type": "telegram_user",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Аккаунт Telegram",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "person",
+       "title": "Кому: @username или ID",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "ring_seconds",
+       "title": "Сколько звонить, секунд",
+       "description": "Взял трубку — звонок сразу завершается",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "answered",
+       "title": "Взял трубку"
+      },
+      {
+       "path": "person",
+       "title": "Кому звонили"
+      }
+     ],
+     "ports": [
+      {
+       "id": "answered",
+       "title": "Взял трубку"
+      },
+      {
+       "id": "no_answer",
+       "title": "Не ответил"
+      }
+     ]
+    },
+    {
+     "type": "telegram.chat_members",
+     "version": 1,
+     "title": "Участники чата",
+     "description": "Список участников группы — например, чтобы узнать, кто из них не прислал отчёт. Только аккаунт Telegram: бот видит лишь администраторов.",
+     "credential_type": "telegram_user",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Аккаунт Telegram",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "chat",
+       "title": "Чат",
+       "description": "ID, @username или точное название группы, где состоит аккаунт",
+       "required": true
+      },
+      {
+       "name": "with_bots",
+       "title": "Вместе с ботами",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "limit",
+       "title": "Не больше участников",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "members",
+       "title": "Участники"
+      },
+      {
+       "path": "usernames",
+       "title": "У кого нет @username — нет в списке"
+      },
+      {
+       "path": "ids",
+       "title": "ID участников"
+      },
+      {
+       "path": "count",
+       "title": "Сколько участников"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
       }
      ]
     },
@@ -704,6 +1109,587 @@
      ]
     },
     {
+     "type": "telegram.get_message",
+     "version": 1,
+     "title": "Сообщение по ID",
+     "description": "Достаёт сообщение по номеру: текст, автора, фото — и, если нужно, всю цепочку ответов до первого сообщения. Только аккаунт Telegram.",
+     "credential_type": "telegram_user",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Аккаунт Telegram",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "chat",
+       "title": "Чат",
+       "description": "ID, @username или точное название чата, где состоит аккаунт",
+       "required": true
+      },
+      {
+       "name": "message_id",
+       "title": "ID сообщения",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "chain",
+       "title": "Подняться по ответам до первого сообщения",
+       "description": "Не больше 20 сообщений вверх",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "found",
+       "title": "Сообщение найдено"
+      },
+      {
+       "path": "message",
+       "title": "Сообщение"
+      },
+      {
+       "path": "message.message_id",
+       "title": ""
+      },
+      {
+       "path": "message.text",
+       "title": "Текст или подпись к файлу"
+      },
+      {
+       "path": "message.date",
+       "title": ""
+      },
+      {
+       "path": "message.chat",
+       "title": ""
+      },
+      {
+       "path": "message.chat.id",
+       "title": ""
+      },
+      {
+       "path": "message.chat.type",
+       "title": ""
+      },
+      {
+       "path": "message.chat.title",
+       "title": "Название группы или канала"
+      },
+      {
+       "path": "message.from",
+       "title": ""
+      },
+      {
+       "path": "message.from.id",
+       "title": ""
+      },
+      {
+       "path": "message.from.username",
+       "title": ""
+      },
+      {
+       "path": "message.from.first_name",
+       "title": ""
+      },
+      {
+       "path": "message.reply_to",
+       "title": "На какое сообщение ответили"
+      },
+      {
+       "path": "message.reply_to.message_id",
+       "title": "0 — не ответ"
+      },
+      {
+       "path": "message.reply_to.text",
+       "title": "Текст или подпись"
+      },
+      {
+       "path": "message.reply_to.from",
+       "title": ""
+      },
+      {
+       "path": "message.thread_id",
+       "title": "Топик или ветка комментариев к посту канала (0 — нет)"
+      },
+      {
+       "path": "message.is_channel_post",
+       "title": "Пост канала, который сам пришёл в группу обсуждения"
+      },
+      {
+       "path": "message.sender_chat",
+       "title": "Канал, от имени которого пишут"
+      },
+      {
+       "path": "message.sender_chat.id",
+       "title": ""
+      },
+      {
+       "path": "message.sender_chat.type",
+       "title": ""
+      },
+      {
+       "path": "message.sender_chat.title",
+       "title": "Название группы или канала"
+      },
+      {
+       "path": "message.media_group_id",
+       "title": "Альбом (пусто — не альбом)"
+      },
+      {
+       "path": "message.document",
+       "title": ""
+      },
+      {
+       "path": "message.document.file_id",
+       "title": "Для скачивания и отправки"
+      },
+      {
+       "path": "message.document.file_name",
+       "title": ""
+      },
+      {
+       "path": "message.document.mime_type",
+       "title": ""
+      },
+      {
+       "path": "message.document.is_image",
+       "title": "Картинка, присланная файлом"
+      },
+      {
+       "path": "message.pinned",
+       "title": "Сообщение, которое закрепили"
+      },
+      {
+       "path": "message.pinned.message_id",
+       "title": "0 — не ответ"
+      },
+      {
+       "path": "message.pinned.text",
+       "title": "Текст или подпись"
+      },
+      {
+       "path": "message.pinned.from",
+       "title": ""
+      },
+      {
+       "path": "message.content",
+       "title": "Что пришло: text, photo, video_note (кружок), video, animation (гифка), voice, document (файл); пусто — другое"
+      },
+      {
+       "path": "message.media",
+       "title": "Кружок, видео, гифка или голосовое"
+      },
+      {
+       "path": "message.media.file_id",
+       "title": "Для скачивания и отправки"
+      },
+      {
+       "path": "message.media.duration",
+       "title": "Длительность, секунд"
+      },
+      {
+       "path": "message.media.mime_type",
+       "title": ""
+      },
+      {
+       "path": "message.link",
+       "title": "Ссылка на сообщение (в личном чате — пусто)"
+      },
+      {
+       "path": "message.reactions",
+       "title": "Реакции (видит только аккаунт)"
+      },
+      {
+       "path": "message.is_edit",
+       "title": "Пришло как изменение сообщения"
+      },
+      {
+       "path": "chain",
+       "title": "На что ответили, на что ответили там… — до первого сообщения"
+      },
+      {
+       "path": "root",
+       "title": "С него началась ветка; без цепочки — само сообщение"
+      },
+      {
+       "path": "root.message_id",
+       "title": ""
+      },
+      {
+       "path": "root.text",
+       "title": "Текст или подпись к файлу"
+      },
+      {
+       "path": "root.date",
+       "title": ""
+      },
+      {
+       "path": "root.chat",
+       "title": ""
+      },
+      {
+       "path": "root.chat.id",
+       "title": ""
+      },
+      {
+       "path": "root.chat.type",
+       "title": ""
+      },
+      {
+       "path": "root.chat.title",
+       "title": "Название группы или канала"
+      },
+      {
+       "path": "root.from",
+       "title": ""
+      },
+      {
+       "path": "root.from.id",
+       "title": ""
+      },
+      {
+       "path": "root.from.username",
+       "title": ""
+      },
+      {
+       "path": "root.from.first_name",
+       "title": ""
+      },
+      {
+       "path": "root.reply_to",
+       "title": "На какое сообщение ответили"
+      },
+      {
+       "path": "root.reply_to.message_id",
+       "title": "0 — не ответ"
+      },
+      {
+       "path": "root.reply_to.text",
+       "title": "Текст или подпись"
+      },
+      {
+       "path": "root.reply_to.from",
+       "title": ""
+      },
+      {
+       "path": "root.thread_id",
+       "title": "Топик или ветка комментариев к посту канала (0 — нет)"
+      },
+      {
+       "path": "root.is_channel_post",
+       "title": "Пост канала, который сам пришёл в группу обсуждения"
+      },
+      {
+       "path": "root.sender_chat",
+       "title": "Канал, от имени которого пишут"
+      },
+      {
+       "path": "root.sender_chat.id",
+       "title": ""
+      },
+      {
+       "path": "root.sender_chat.type",
+       "title": ""
+      },
+      {
+       "path": "root.sender_chat.title",
+       "title": "Название группы или канала"
+      },
+      {
+       "path": "root.media_group_id",
+       "title": "Альбом (пусто — не альбом)"
+      },
+      {
+       "path": "root.document",
+       "title": ""
+      },
+      {
+       "path": "root.document.file_id",
+       "title": "Для скачивания и отправки"
+      },
+      {
+       "path": "root.document.file_name",
+       "title": ""
+      },
+      {
+       "path": "root.document.mime_type",
+       "title": ""
+      },
+      {
+       "path": "root.document.is_image",
+       "title": "Картинка, присланная файлом"
+      },
+      {
+       "path": "root.pinned",
+       "title": "Сообщение, которое закрепили"
+      },
+      {
+       "path": "root.pinned.message_id",
+       "title": "0 — не ответ"
+      },
+      {
+       "path": "root.pinned.text",
+       "title": "Текст или подпись"
+      },
+      {
+       "path": "root.pinned.from",
+       "title": ""
+      },
+      {
+       "path": "root.content",
+       "title": "Что пришло: text, photo, video_note (кружок), video, animation (гифка), voice, document (файл); пусто — другое"
+      },
+      {
+       "path": "root.media",
+       "title": "Кружок, видео, гифка или голосовое"
+      },
+      {
+       "path": "root.media.file_id",
+       "title": "Для скачивания и отправки"
+      },
+      {
+       "path": "root.media.duration",
+       "title": "Длительность, секунд"
+      },
+      {
+       "path": "root.media.mime_type",
+       "title": ""
+      },
+      {
+       "path": "root.link",
+       "title": "Ссылка на сообщение (в личном чате — пусто)"
+      },
+      {
+       "path": "root.reactions",
+       "title": "Реакции (видит только аккаунт)"
+      },
+      {
+       "path": "root.is_edit",
+       "title": "Пришло как изменение сообщения"
+      }
+     ],
+     "ports": [
+      {
+       "id": "found",
+       "title": "Найдено"
+      },
+      {
+       "id": "not_found",
+       "title": "Не найдено"
+      }
+     ]
+    },
+    {
+     "type": "telegram.read_history",
+     "version": 2,
+     "title": "Сообщения чата за период",
+     "description": "Читает сообщения чата за последние часы, с прошлой проверки или с даты по дату: только ветку ответов, от нужных людей, кружки или фото. Только аккаунт Telegram.",
+     "credential_type": "telegram_user",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Аккаунт Telegram",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "chat",
+       "title": "Чат",
+       "description": "ID, @username или точное название чата, где состоит аккаунт",
+       "required": true
+      },
+      {
+       "name": "period",
+       "title": "За какой период",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "hours",
+       "title": "За сколько часов",
+       "description": "«С прошлой проверки» в первый раз берёт столько часов",
+       "required": false
+      },
+      {
+       "name": "date_from",
+       "title": "С (дата и время)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "date_to",
+       "title": "По (пусто — сейчас)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "timezone",
+       "title": "Часовой пояс дат",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "replies_to",
+       "title": "Только ответы на сообщение (ID — вся ветка, пусто — все)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "authors",
+       "title": "Только от (@username или ID через запятую, пусто — от всех)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "content",
+       "title": "Какие сообщения",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "thread_id",
+       "title": "Только в топике или ветке поста (ID, пусто — везде)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "limit",
+       "title": "Не больше сообщений",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "messages",
+       "title": ""
+      },
+      {
+       "path": "count",
+       "title": "Сколько сообщений"
+      },
+      {
+       "path": "authors",
+       "title": "Без повторов, сначала недавние"
+      },
+      {
+       "path": "usernames",
+       "title": "Без повторов; у кого нет @username — нет в списке"
+      },
+      {
+       "path": "since",
+       "title": "С какого момента (UTC)"
+      },
+      {
+       "path": "until",
+       "title": "По какой момент (UTC)"
+      },
+      {
+       "path": "truncated",
+       "title": "Сообщений больше предела — прочитаны новые"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "telegram.send_each",
+     "version": 1,
+     "title": "Сообщения по списку",
+     "description": "Сообщение на каждый элемент списка (до 100): каждому сотруднику, в чат каждой строки. От бота или аккаунта.",
+     "credential_type": "telegram",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Бот или аккаунт",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "На каждый элемент: {{ item.поле }} — элемент, {{ index }} — номер",
+       "required": true
+      },
+      {
+       "name": "to",
+       "title": "Куда",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "chat_id",
+       "title": "ID чата",
+       "description": "Число (группы — с минусом) или @username канала",
+       "required": false
+      },
+      {
+       "name": "person",
+       "title": "Кому: @username или ID",
+       "description": "Бот пишет только тем, кто уже начинал с ним диалог",
+       "required": false
+      },
+      {
+       "name": "text",
+       "title": "Текст сообщения",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "thread_id",
+       "title": "Топик (ID, пусто — общий чат)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "on_error",
+       "title": "Если сообщение не ушло",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "pause_ms",
+       "title": "Пауза между сообщениями, мс",
+       "description": "В группу Telegram пускает около 20 сообщений в минуту",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "results",
+       "title": "По элементам"
+      },
+      {
+       "path": "sent_count",
+       "title": "Отправлено"
+      },
+      {
+       "path": "failed_count",
+       "title": "Не отправлено"
+      },
+      {
+       "path": "total",
+       "title": "Элементов"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Все отправлены"
+      },
+      {
+       "id": "error",
+       "title": "Есть ошибки"
+      }
+     ]
+    },
+    {
      "type": "telegram.send_message",
      "version": 1,
      "title": "Отправить сообщение в Telegram",
@@ -737,7 +1723,7 @@
       {
        "name": "text",
        "title": "Текст сообщения",
-       "description": "",
+       "description": "Длиннее 4096 символов — уйдёт несколькими сообщениями, по строкам",
        "required": true
       },
       {
@@ -757,12 +1743,22 @@
        "title": "Ответить на",
        "description": "Сообщение, на которое ответить; пусто — просто отправить",
        "required": false
+      },
+      {
+       "name": "thread_id",
+       "title": "Топик (ID, пусто — общий чат)",
+       "description": "Топик супергруппы или ветка комментариев к посту канала",
+       "required": false
       }
      ],
      "outputs": [
       {
        "path": "message_id",
-       "title": "ID отправленного сообщения"
+       "title": "Длинный текст — последнего (с кнопками)"
+      },
+      {
+       "path": "message_ids",
+       "title": "Если текст ушёл частями"
       }
      ],
      "ports": [
@@ -814,6 +1810,12 @@
        "title": "Подпись",
        "description": "",
        "required": false
+      },
+      {
+       "name": "thread_id",
+       "title": "Топик (ID, пусто — общий чат)",
+       "description": "Топик супергруппы или ветка комментариев к посту канала",
+       "required": false
       }
      ],
      "outputs": [
@@ -852,7 +1854,13 @@
        "name": "message_id",
        "title": "Какое сообщение",
        "description": "",
-       "required": true
+       "required": false
+      },
+      {
+       "name": "message_ids",
+       "title": "Или несколько сообщений",
+       "description": "Список ID — реакция на каждое; пустой список — ничего не делать",
+       "required": false
       },
       {
        "name": "emoji",
@@ -916,6 +1924,30 @@
        "title": "Ждать не дольше, минут (до 7 суток — 10080)",
        "description": "",
        "required": false
+      },
+      {
+       "name": "thread_id",
+       "title": "Только в топике или ветке (ID, пусто — везде)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "remind_times",
+       "title": "Если нет ответа — напомнить, раз",
+       "description": "0 — не напоминать. Напоминания идут, пока не вышло «Ждать не дольше»",
+       "required": false
+      },
+      {
+       "name": "remind_minutes",
+       "title": "Напоминать каждые, минут",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "remind_text",
+       "title": "Текст напоминания",
+       "description": "Уйдёт в этот чат (в топик и ответом на сообщение, если они заданы)",
+       "required": false
       }
      ],
      "outputs": [
@@ -978,6 +2010,38 @@
       {
        "path": "photo.height",
        "title": ""
+      },
+      {
+       "path": "thread_id",
+       "title": "Топик или ветка (0 — нет)"
+      },
+      {
+       "path": "reply_to_message_id",
+       "title": "Ответ на сообщение (ID, 0 — не ответ)"
+      },
+      {
+       "path": "content",
+       "title": "text, photo, video_note, video, …"
+      },
+      {
+       "path": "media",
+       "title": "Кружок, видео, гифка или голосовое"
+      },
+      {
+       "path": "media.file_id",
+       "title": "Для скачивания и отправки"
+      },
+      {
+       "path": "media.duration",
+       "title": "Длительность, секунд"
+      },
+      {
+       "path": "media.mime_type",
+       "title": ""
+      },
+      {
+       "path": "link",
+       "title": "Ссылка на сообщение"
       }
      ],
      "ports": [
@@ -995,12 +2059,12 @@
      "type": "telegram.wait_reaction",
      "version": 1,
      "title": "Ждать реакцию",
-     "description": "Приостанавливает схему, пока на сообщение не поставят реакцию (до 7 суток). Бот должен быть администратором группы. Выходы: «Реакция» и «Время вышло».",
-     "credential_type": "telegram_bot",
+     "description": "Приостанавливает схему, пока на сообщение не поставят реакцию (до 7 суток). Бот должен быть администратором группы, аккаунту достаточно состоять в ней. Выходы: «Реакция» и «Время вышло».",
+     "credential_type": "telegram",
      "settings": [
       {
        "name": "credential_id",
-       "title": "Бот",
+       "title": "Бот или аккаунт",
        "description": "",
        "required": true
       },
@@ -1026,6 +2090,24 @@
        "name": "timeout_minutes",
        "title": "Ждать не дольше, минут (до 7 суток — 10080)",
        "description": "",
+       "required": false
+      },
+      {
+       "name": "remind_times",
+       "title": "Если нет ответа — напомнить, раз",
+       "description": "0 — не напоминать. Напоминания идут, пока не вышло «Ждать не дольше»",
+       "required": false
+      },
+      {
+       "name": "remind_minutes",
+       "title": "Напоминать каждые, минут",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "remind_text",
+       "title": "Текст напоминания",
+       "description": "Уйдёт ответом на сообщение, реакцию на которое ждём",
        "required": false
       }
      ],
@@ -1149,10 +2231,63 @@
      ]
     },
     {
+     "type": "condition.date_in_text",
+     "version": 1,
+     "title": "Дата в тексте",
+     "description": "Проверяет, есть ли в тексте вчерашняя (сегодняшняя, заданная) дата в любом виде: 25.10, 25.10.2026, «25 октября».",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "text",
+       "title": "Текст",
+       "description": "Где искать дату",
+       "required": false
+      },
+      {
+       "name": "which",
+       "title": "Какая дата",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "custom_date",
+       "title": "Дата (для «Указанная дата»)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "utc_offset",
+       "title": "Часовой пояс, UTC+ (Москва — 3)",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "matched",
+       "title": "Условие выполнено"
+      },
+      {
+       "path": "date",
+       "title": "Искомая дата (ДД.ММ.ГГГГ)"
+      }
+     ],
+     "ports": [
+      {
+       "id": "true",
+       "title": "Да"
+      },
+      {
+       "id": "false",
+       "title": "Нет"
+      }
+     ]
+    },
+    {
      "type": "condition.message_content",
      "version": 1,
      "title": "Что в сообщении",
-     "description": "Проверяет, что пришло: текст, фото или фото с подписью.",
+     "description": "Проверяет, что пришло: текст, фото, фото с подписью, кружок, видео, гифка, голосовое или файл.",
      "credential_type": null,
      "settings": [
       {
@@ -1171,6 +2306,12 @@
        "name": "photo",
        "title": "Фото",
        "description": "",
+       "required": false
+      },
+      {
+       "name": "content",
+       "title": "Что пришло",
+       "description": "«Что пришло» из триггера или «Ждать сообщение»",
        "required": false
       }
      ],
@@ -1743,6 +2884,88 @@
    "title": "Данные",
    "blocks": [
     {
+     "type": "data.batch_add",
+     "version": 1,
+     "title": "Пачка: положить",
+     "description": "Копит события в одну пачку. Первый в новой пачке идёт по «Первый» — дальше «Пауза» и «Пачка: забрать»; остальные идут по «Добавлено».",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "key",
+       "title": "Название",
+       "description": "Своё в каждой автоматизации; можно с шаблоном",
+       "required": true
+      },
+      {
+       "name": "item",
+       "title": "Что положить",
+       "description": "Текст или данные одного события",
+       "required": true
+      },
+      {
+       "name": "window_minutes",
+       "title": "Окно пачки, минут",
+       "description": "Столько ждёт «Пауза» после «Первый»: нужно, чтобы зависшая пачка не застряла",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "first",
+       "title": "Первый в новой пачке"
+      },
+      {
+       "path": "count",
+       "title": "Сколько в пачке сейчас"
+      }
+     ],
+     "ports": [
+      {
+       "id": "first",
+       "title": "Первый"
+      },
+      {
+       "id": "added",
+       "title": "Добавлено"
+      }
+     ]
+    },
+    {
+     "type": "data.batch_take",
+     "version": 1,
+     "title": "Пачка: забрать",
+     "description": "Забирает всю пачку одним списком и очищает её: следующие события начнут новую.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "key",
+       "title": "Название",
+       "description": "Своё в каждой автоматизации; можно с шаблоном",
+       "required": true
+      }
+     ],
+     "outputs": [
+      {
+       "path": "items",
+       "title": "По порядку"
+      },
+      {
+       "path": "count",
+       "title": "Сколько событий"
+      },
+      {
+       "path": "text",
+       "title": "По строке на событие"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
      "type": "data.datetime",
      "version": 1,
      "title": "Дата и время",
@@ -1821,9 +3044,9 @@
     },
     {
      "type": "data.extract",
-     "version": 1,
+     "version": 2,
      "title": "Найти в тексте",
-     "description": "Находит в тексте первое число, телефон, email, ссылку или дату.",
+     "description": "Находит в тексте все числа, телефоны, email, ссылки, даты, адреса кошельков или совпадения своего регулярного выражения; именованные группы — поля.",
      "credential_type": null,
      "settings": [
       {
@@ -1836,6 +3059,30 @@
        "name": "kind",
        "title": "Что найти",
        "description": "",
+       "required": false
+      },
+      {
+       "name": "pattern",
+       "title": "Регулярное выражение",
+       "description": "Python re. Имя группы латиницей (?P<amount>…) — поле {{ nX.fields.amount }}",
+       "required": false
+      },
+      {
+       "name": "group",
+       "title": "Что брать из совпадения",
+       "description": "Пусто — всё совпадение; число — номер скобок; имя — именованная группа",
+       "required": false
+      },
+      {
+       "name": "ignore_case",
+       "title": "Без учёта регистра",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "dot_all",
+       "title": "Точка — и перенос строки",
+       "description": "Иначе . не переходит на следующую строку; ^ и $ — начало и конец строки",
        "required": false
       }
      ],
@@ -1851,12 +3098,113 @@
       {
        "path": "all",
        "title": "Всё найденное"
+      },
+      {
+       "path": "count",
+       "title": "Сколько найдено"
+      },
+      {
+       "path": "fields",
+       "title": "Именованные группы: {{ nX.fields.amount }}"
+      },
+      {
+       "path": "matches",
+       "title": "Все совпадения"
       }
      ],
      "ports": [
       {
        "id": "default",
        "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "data.find_keywords",
+     "version": 1,
+     "title": "Найти по ключевым словам",
+     "description": "Ищет в списке сообщения по наборам ключевых слов (без учёта регистра, ё/е и тире) и, если нужно, с датой: какие отчёты пришли и каких нет.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "items",
+       "title": "Где искать (список)",
+       "description": "Сообщения из «Сообщения чата за период» или любой другой список",
+       "required": true
+      },
+      {
+       "name": "field",
+       "title": "Поле с текстом",
+       "description": "У сообщений — text; пусто — сам элемент списка",
+       "required": false
+      },
+      {
+       "name": "rules",
+       "title": "Что искать",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "date",
+       "title": "В тексте должна быть дата",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "custom_date",
+       "title": "Дата (для «Указанная дата»)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "utc_offset",
+       "title": "Часовой пояс, UTC+ (Москва — 3)",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "all_found",
+       "title": "Всё обязательное найдено"
+      },
+      {
+       "path": "found",
+       "title": "Найдено"
+      },
+      {
+       "path": "found_names",
+       "title": "Что найдено (названия)"
+      },
+      {
+       "path": "missing",
+       "title": "Чего нет (обязательное)"
+      },
+      {
+       "path": "missing_text",
+       "title": "Чего нет — текстом через запятую"
+      },
+      {
+       "path": "message_ids",
+       "title": "ID найденных сообщений"
+      },
+      {
+       "path": "date",
+       "title": "Проверенная дата (ДД.ММ.ГГГГ)"
+      },
+      {
+       "path": "checked",
+       "title": "Сколько элементов просмотрено"
+      }
+     ],
+     "ports": [
+      {
+       "id": "all",
+       "title": "Всё найдено"
+      },
+      {
+       "id": "missing",
+       "title": "Чего-то нет"
       }
      ]
     },
@@ -2175,6 +3523,164 @@
      ]
     },
     {
+     "type": "file.read_pdf",
+     "version": 1,
+     "title": "Прочитать PDF",
+     "description": "Достаёт текст PDF из Telegram, по ссылке или из Jira, а первые страницы — картинками для «ИИ: данные с фото» (печать, подпись, скан).",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "source",
+       "title": "Откуда файл",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "file_id",
+       "title": "Файл из Telegram (file_id)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "url",
+       "title": "Ссылка на файл",
+       "description": "Для «Ссылка на файл» и «Вложение Jira»",
+       "required": false
+      },
+      {
+       "name": "jira_credential_id",
+       "title": "Jira (для вложений)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "pages_as_images",
+       "title": "Сколько первых страниц дать картинками (для ИИ)",
+       "description": "0 — только текст; до 5",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "text",
+       "title": "Всех страниц подряд"
+      },
+      {
+       "path": "pages",
+       "title": "Текст по страницам"
+      },
+      {
+       "path": "page_count",
+       "title": "Сколько страниц"
+      },
+      {
+       "path": "has_text",
+       "title": "Нет — скан: читайте картинки через ИИ"
+      },
+      {
+       "path": "images",
+       "title": "Для «ИИ: данные с фото»: {{ nX.images }}"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "file.read_table",
+     "version": 1,
+     "title": "Прочитать таблицу из файла",
+     "description": "Строки CSV, XLSX или TXT из файла в Telegram, вложения Jira или по ссылке — для списков и фильтров. Файл не сохраняется.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "source",
+       "title": "Откуда файл",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "file_id",
+       "title": "Файл (file_id)",
+       "description": "Для «Файл из сообщения Telegram»: файл, который получил бот автоматизации",
+       "required": false
+      },
+      {
+       "name": "url",
+       "title": "Ссылка",
+       "description": "Вложение Jira (url из «Jira: вложения карточки») или открытая ссылка",
+       "required": false
+      },
+      {
+       "name": "jira_credential_id",
+       "title": "Jira (для вложений)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "filename",
+       "title": "Имя файла (для формата)",
+       "description": "По расширению .csv / .xlsx / .txt; пусто — по ссылке или содержимому",
+       "required": false
+      },
+      {
+       "name": "format",
+       "title": "Формат",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "sheet",
+       "title": "Лист XLSX",
+       "description": "Пусто — первый лист",
+       "required": false
+      },
+      {
+       "name": "header",
+       "title": "Первая строка — заголовки",
+       "description": "Иначе столбцы — 1, 2, 3…: {{ item.1 }}",
+       "required": false
+      },
+      {
+       "name": "delimiter",
+       "title": "Разделитель CSV",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "rows",
+       "title": "По заголовкам: {{ nX.rows.0.Сумма }}; TXT — поле text"
+      },
+      {
+       "path": "columns",
+       "title": "Заголовки столбцов"
+      },
+      {
+       "path": "count",
+       "title": "Сколько строк"
+      },
+      {
+       "path": "truncated",
+       "title": "Файл длиннее предела — прочитано начало"
+      },
+      {
+       "path": "format",
+       "title": "Формат файла"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
      "type": "flow.pause",
      "version": 1,
      "title": "Пауза",
@@ -2220,6 +3726,43 @@
      ]
     },
     {
+     "type": "flow.run_for_each",
+     "version": 1,
+     "title": "Запустить для каждого",
+     "description": "Запускает другую включённую автоматизацию по разу на каждый элемент списка — у каждого свой запуск, свои ожидания и сроки. Не больше 200 элементов.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "automation_id",
+       "title": "ID автоматизации",
+       "description": "Из адреса автоматизации на сайте; у неё — триггер «Вызвана из другой»",
+       "required": true
+      },
+      {
+       "name": "items",
+       "title": "Список (по запуску на элемент)",
+       "description": "",
+       "required": true
+      }
+     ],
+     "outputs": [
+      {
+       "path": "started",
+       "title": "Сколько запусков начато"
+      },
+      {
+       "path": "run_ids",
+       "title": "ID запусков"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
      "type": "flow.stop",
      "version": 1,
      "title": "Завершить",
@@ -2246,6 +3789,865 @@
       }
      ],
      "ports": []
+    },
+    {
+     "type": "jira.attachments",
+     "version": 1,
+     "title": "Jira: вложения карточки",
+     "description": "Вложения карточки Jira: файлы, картинки, таблицы — ссылки для чтения таблиц из файлов.",
+     "credential_type": "jira",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Jira",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "issue",
+       "title": "Карточка",
+       "description": "Ключ карточки или ссылка на неё",
+       "required": true
+      },
+      {
+       "name": "kind",
+       "title": "Какие вложения",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "attachments",
+       "title": "id, filename, mime, size, url (для «Прочитать таблицу из файла»), is_image"
+      },
+      {
+       "path": "count",
+       "title": "Сколько вложений"
+      }
+     ],
+     "ports": [
+      {
+       "id": "found",
+       "title": "Есть вложения"
+      },
+      {
+       "id": "not_found",
+       "title": "Нет вложений"
+      }
+     ]
+    },
+    {
+     "type": "jira.comments",
+     "version": 1,
+     "title": "Jira: комментарии карточки",
+     "description": "Комментарии карточки Jira: автор, текст, время — и всё одним текстом.",
+     "credential_type": "jira",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Jira",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "issue",
+       "title": "Карточка",
+       "description": "Ключ карточки или ссылка на неё",
+       "required": true
+      }
+     ],
+     "outputs": [
+      {
+       "path": "comments",
+       "title": ""
+      },
+      {
+       "path": "text",
+       "title": "Все комментарии текстом"
+      },
+      {
+       "path": "last",
+       "title": "Последний комментарий"
+      },
+      {
+       "path": "count",
+       "title": "Сколько комментариев"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "jira.search",
+     "version": 2,
+     "title": "Jira: найти карточки",
+     "description": "Карточки Jira по фильтрам — проект, статус, когда создана, исполнитель, свои поля — или по своему запросу JQL.",
+     "credential_type": "jira",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Jira",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "mode",
+       "title": "Как искать",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "jql",
+       "title": "Запрос JQL",
+       "description": "Как в поиске Jira (расширенный поиск)",
+       "required": false
+      },
+      {
+       "name": "project",
+       "title": "Проект",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "statuses",
+       "title": "Статус (пусто — любой)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "created",
+       "title": "Создана",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "created_n",
+       "title": "Сколько",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "created_unit",
+       "title": "Чего",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "created_from",
+       "title": "С даты (ГГГГ-ММ-ДД)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "created_to",
+       "title": "По дату (ГГГГ-ММ-ДД)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "issue_types",
+       "title": "Тип задачи",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "assignee",
+       "title": "Исполнитель",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "assignee_login",
+       "title": "Логин или accountId исполнителя",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "labels",
+       "title": "Метки",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "priorities",
+       "title": "Приоритет",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "updated",
+       "title": "Изменена",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "updated_n",
+       "title": "Сколько",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "updated_unit",
+       "title": "Чего",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "updated_from",
+       "title": "С даты (ГГГГ-ММ-ДД)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "updated_to",
+       "title": "По дату (ГГГГ-ММ-ДД)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "text",
+       "title": "Текст содержит",
+       "description": "Поиск по названию, описанию и комментариям",
+       "required": false
+      },
+      {
+       "name": "conditions",
+       "title": "Свои условия",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "order",
+       "title": "Сортировка",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "fields",
+       "title": "Ещё поля карточки",
+       "description": "Id полей: в fields.<id> каждой карточки",
+       "required": false
+      },
+      {
+       "name": "limit",
+       "title": "Не больше карточек",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "issues",
+       "title": ""
+      },
+      {
+       "path": "count",
+       "title": "Сколько найдено"
+      },
+      {
+       "path": "keys",
+       "title": "Ключи"
+      }
+     ],
+     "ports": [
+      {
+       "id": "found",
+       "title": "Найдены"
+      },
+      {
+       "id": "not_found",
+       "title": "Нет карточек"
+      }
+     ]
+    },
+    {
+     "type": "list.aggregate",
+     "version": 1,
+     "title": "Итог по списку",
+     "description": "Сумма, минимум, максимум, среднее и количество по полю списка; можно по группам — например, баланс по сетям или контурам.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "field",
+       "title": "Поле с числом",
+       "description": "Через точку; пусто — сам элемент",
+       "required": false
+      },
+      {
+       "name": "group_by",
+       "title": "Группировать по полю (необязательно)",
+       "description": "Пусто — один итог",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "group",
+       "title": "Группа"
+      },
+      {
+       "path": "sum",
+       "title": "Сумма"
+      },
+      {
+       "path": "min",
+       "title": "Минимум"
+      },
+      {
+       "path": "max",
+       "title": "Максимум"
+      },
+      {
+       "path": "avg",
+       "title": "Среднее"
+      },
+      {
+       "path": "count",
+       "title": "Сколько чисел"
+      },
+      {
+       "path": "total",
+       "title": "Сколько элементов"
+      },
+      {
+       "path": "skipped",
+       "title": "Сколько не числа (пропущены)"
+      },
+      {
+       "path": "groups",
+       "title": "По группам"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "list.changes",
+     "version": 1,
+     "title": "Новое с прошлого запуска",
+     "description": "Сравнивает список с прошлым запуском: новые элементы, пропавшие и те, у которых изменилось поле — например, новые строки таблицы или новые уволенные.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "key_field",
+       "title": "Ключ элемента",
+       "description": "Через точку; пусто — сам элемент",
+       "required": false
+      },
+      {
+       "name": "watch_field",
+       "title": "Следить за полем (необязательно)",
+       "description": "Изменилось — элемент в «Изменились»; пусто — только новые и пропавшие",
+       "required": false
+      },
+      {
+       "name": "first_run",
+       "title": "Первый запуск",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "new",
+       "title": "Новые"
+      },
+      {
+       "path": "changed",
+       "title": "Изменились"
+      },
+      {
+       "path": "gone",
+       "title": "Пропали (ключи)"
+      },
+      {
+       "path": "new_count",
+       "title": "Сколько новых"
+      },
+      {
+       "path": "changed_count",
+       "title": "Сколько изменилось"
+      },
+      {
+       "path": "gone_count",
+       "title": "Сколько пропало"
+      },
+      {
+       "path": "first_run",
+       "title": "Первый запуск (сравнивать не с чем)"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "list.compare",
+     "version": 1,
+     "title": "Сравнить списки",
+     "description": "Сравнивает два списка по ключу: что есть только в первом, только во втором и в обоих — например, кошельки таблицы и кошельки из переводов.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "first",
+       "title": "Первый список",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "first_field",
+       "title": "Ключ в первом",
+       "description": "Через точку; пусто — сам элемент",
+       "required": false
+      },
+      {
+       "name": "second",
+       "title": "Второй список",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "second_field",
+       "title": "Ключ во втором",
+       "description": "Через точку; пусто — сам элемент",
+       "required": false
+      },
+      {
+       "name": "case_sensitive",
+       "title": "Учитывать регистр",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "only_first",
+       "title": "Только в первом"
+      },
+      {
+       "path": "only_second",
+       "title": "Только во втором"
+      },
+      {
+       "path": "both",
+       "title": "В обоих (из первого)"
+      },
+      {
+       "path": "only_first_count",
+       "title": "Сколько только в первом"
+      },
+      {
+       "path": "only_second_count",
+       "title": "Сколько только во втором"
+      },
+      {
+       "path": "both_count",
+       "title": "Сколько в обоих"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "list.find",
+     "version": 1,
+     "title": "Найти в списке",
+     "description": "Находит первый элемент, у которого поле равно (больше, содержит…) значению, и его место в списке — например, место своего сайта в выдаче. Выходы «Найден» и «Нет».",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "field",
+       "title": "Поле элемента",
+       "description": "Через точку; пусто — сам элемент",
+       "required": false
+      },
+      {
+       "name": "operator",
+       "title": "Сравнение",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "value",
+       "title": "Значение",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "item",
+       "title": "{{ nX.item.… }}"
+      },
+      {
+       "path": "position",
+       "title": "Место в списке (с 1, 0 — нет)"
+      },
+      {
+       "path": "positions",
+       "title": "Все подходящие места"
+      },
+      {
+       "path": "count",
+       "title": "Сколько подошло"
+      },
+      {
+       "path": "total",
+       "title": "Сколько элементов"
+      }
+     ],
+     "ports": [
+      {
+       "id": "found",
+       "title": "Найден"
+      },
+      {
+       "id": "not_found",
+       "title": "Нет"
+      }
+     ]
+    },
+    {
+     "type": "list.sort",
+     "version": 1,
+     "title": "Сортировать список",
+     "description": "Сортирует список по полю — числа или текст, по возрастанию или убыванию. Элементы без числа — в конце.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "field",
+       "title": "По какому полю",
+       "description": "Через точку; пусто — сам элемент",
+       "required": false
+      },
+      {
+       "name": "order",
+       "title": "Порядок",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "compare_as",
+       "title": "Сравнивать",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "items",
+       "title": "{{ nX.items.0.… }}"
+      },
+      {
+       "path": "count",
+       "title": "Сколько элементов"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "list.unique",
+     "version": 1,
+     "title": "Без повторов",
+     "description": "Убирает повторы по полю (остаётся первый) и показывает, какие значения встречаются N раз и больше — например, «выводит 3 и более раз».",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "field",
+       "title": "По какому полю считать повторы",
+       "description": "Через точку; пусто — сам элемент",
+       "required": false
+      },
+      {
+       "name": "min_count",
+       "title": "Повтор — это сколько раз и больше",
+       "description": "Для списка «Повторы»",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "items",
+       "title": "Без повторов (первые)"
+      },
+      {
+       "path": "count",
+       "title": "Сколько без повторов"
+      },
+      {
+       "path": "repeated",
+       "title": "Значения, которые встречаются чаще"
+      },
+      {
+       "path": "repeated_count",
+       "title": "Сколько значений повторяется"
+      },
+      {
+       "path": "total",
+       "title": "Сколько было"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "store.contains",
+     "version": 1,
+     "title": "Есть в списке?",
+     "description": "Проверяет, есть ли значение в списке блока «Список» этой автоматизации. Выходы «Есть» и «Нет».",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "key",
+       "title": "Название",
+       "description": "Своё в каждой автоматизации; можно с шаблоном",
+       "required": true
+      },
+      {
+       "name": "value",
+       "title": "Что ищем",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "case_sensitive",
+       "title": "Учитывать регистр",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "found",
+       "title": "Есть в списке"
+      },
+      {
+       "path": "count",
+       "title": "Сколько в списке"
+      }
+     ],
+     "ports": [
+      {
+       "id": "yes",
+       "title": "Есть"
+      },
+      {
+       "id": "no",
+       "title": "Нет"
+      }
+     ]
+    },
+    {
+     "type": "store.list",
+     "version": 1,
+     "title": "Список",
+     "description": "Хранит список между запусками: добавить без повторов, убрать, прочитать, очистить — например, ID клиентов из команды /add.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "key",
+       "title": "Название",
+       "description": "Своё в каждой автоматизации; можно с шаблоном",
+       "required": true
+      },
+      {
+       "name": "action",
+       "title": "Что сделать",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "values",
+       "title": "Значения (для «добавить» и «убрать»)",
+       "description": "Одно значение, список или строки текста",
+       "required": false
+      },
+      {
+       "name": "ttl_hours",
+       "title": "Хранить, часов (0 — бессрочно)",
+       "description": "Срок отсчитывается от последнего изменения",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "items",
+       "title": "После действия"
+      },
+      {
+       "path": "count",
+       "title": "Сколько в списке"
+      },
+      {
+       "path": "added",
+       "title": "Сколько добавлено"
+      },
+      {
+       "path": "removed",
+       "title": "Сколько убрано"
+      },
+      {
+       "path": "text",
+       "title": "По строке на значение"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "store.object",
+     "version": 1,
+     "title": "Запись",
+     "description": "Хранит запись с полями между запусками: сохранить поля, прочитать, удалить — например, состояние заявки по ID сообщения.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "key",
+       "title": "Название",
+       "description": "Своё в каждой автоматизации; можно с шаблоном",
+       "required": true
+      },
+      {
+       "name": "action",
+       "title": "Что сделать",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "fields",
+       "title": "Поля (для «сохранить»)",
+       "description": "Меняются только эти поля, остальные остаются",
+       "required": false
+      },
+      {
+       "name": "ttl_hours",
+       "title": "Хранить, часов (0 — бессрочно)",
+       "description": "Срок отсчитывается от последнего изменения",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "data",
+       "title": "Поля записи"
+      },
+      {
+       "path": "found",
+       "title": "Запись была"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "store.seen",
+     "version": 1,
+     "title": "Уже было?",
+     "description": "Первый раз значение идёт по выходу «Новое» и запоминается, дальше — «Уже было» (пока не выйдет срок). Чтобы не повторять алерт по тому же кошельку или переводу.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "key",
+       "title": "Название",
+       "description": "Своё в каждой автоматизации; можно с шаблоном",
+       "required": true
+      },
+      {
+       "name": "value",
+       "title": "Что отмечаем",
+       "description": "Например, хэш перевода или «кошелёк + состояние»",
+       "required": true
+      },
+      {
+       "name": "ttl_hours",
+       "title": "Помнить, часов (0 — всегда)",
+       "description": "Через этот срок значение снова будет «Новым»",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "is_new",
+       "title": "Новое значение"
+      },
+      {
+       "path": "count",
+       "title": "Сколько отметок помнит"
+      }
+     ],
+     "ports": [
+      {
+       "id": "new",
+       "title": "Новое"
+      },
+      {
+       "id": "seen",
+       "title": "Уже было"
+      }
+     ]
     },
     {
      "type": "transform.filter_list",
@@ -2569,6 +4971,246 @@
        "title": "Далее"
       }
      ]
+    },
+    {
+     "type": "ai.read_photo",
+     "version": 1,
+     "title": "ИИ: данные с фото",
+     "description": "Читает с фото или альбома названные поля — числа, текст, да/нет — и тип скриншота. Выходы «Распознано» и «Не распознано».",
+     "credential_type": "openrouter",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Ключ OpenRouter",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "model",
+       "title": "Модель",
+       "description": "Модель с поддержкой изображений; для мелких цифр — посильнее",
+       "required": false
+      },
+      {
+       "name": "photos",
+       "title": "Фото (одно или альбом)",
+       "description": "Фото скачивает бот этой автоматизации; альбом — одним запросом",
+       "required": true
+      },
+      {
+       "name": "instruction",
+       "title": "Что на фото (необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "fields",
+       "title": "Какие поля прочитать",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "screen_types",
+       "title": "Типы скриншотов (необязательно)",
+       "description": "ИИ выберет один или «другое»",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "field_1",
+       "title": "Поле 1"
+      },
+      {
+       "path": "field_2",
+       "title": "Поле 2"
+      },
+      {
+       "path": "field_3",
+       "title": "Поле 3"
+      },
+      {
+       "path": "field_4",
+       "title": "Поле 4"
+      },
+      {
+       "path": "field_5",
+       "title": "Поле 5"
+      },
+      {
+       "path": "field_6",
+       "title": "Поле 6"
+      },
+      {
+       "path": "field_7",
+       "title": "Поле 7"
+      },
+      {
+       "path": "field_8",
+       "title": "Поле 8"
+      },
+      {
+       "path": "field_9",
+       "title": "Поле 9"
+      },
+      {
+       "path": "field_10",
+       "title": "Поле 10"
+      },
+      {
+       "path": "values",
+       "title": "Поля по названиям"
+      },
+      {
+       "path": "screen_type",
+       "title": "Тип скриншота"
+      },
+      {
+       "path": "recognized",
+       "title": "Распознано"
+      },
+      {
+       "path": "missing",
+       "title": "Каких обязательных полей нет"
+      },
+      {
+       "path": "raw",
+       "title": "Ответ ИИ как есть"
+      }
+     ],
+     "ports": [
+      {
+       "id": "recognized",
+       "title": "Распознано"
+      },
+      {
+       "id": "not_recognized",
+       "title": "Не распознано"
+      }
+     ]
+    },
+    {
+     "type": "ai.read_video",
+     "version": 1,
+     "title": "ИИ: данные с видео",
+     "description": "Смотрит кадры видео или кружка и читает названные поля — да/нет, числа, текст. Выходы «Распознано» и «Не распознано».",
+     "credential_type": "openrouter",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Ключ OpenRouter",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "model",
+       "title": "Модель",
+       "description": "Модель с поддержкой изображений; для мелких цифр — посильнее",
+       "required": false
+      },
+      {
+       "name": "instruction",
+       "title": "Что на фото (необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "fields",
+       "title": "Какие поля прочитать",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "screen_types",
+       "title": "Типы скриншотов (необязательно)",
+       "description": "ИИ выберет один или «другое»",
+       "required": false
+      },
+      {
+       "name": "video",
+       "title": "Видео или кружок (file_id)",
+       "description": "Скачивает бот или аккаунт этой автоматизации",
+       "required": true
+      },
+      {
+       "name": "frames",
+       "title": "Сколько кадров показать ИИ",
+       "description": "Больше кадров — точнее и дороже",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "field_1",
+       "title": "Поле 1"
+      },
+      {
+       "path": "field_2",
+       "title": "Поле 2"
+      },
+      {
+       "path": "field_3",
+       "title": "Поле 3"
+      },
+      {
+       "path": "field_4",
+       "title": "Поле 4"
+      },
+      {
+       "path": "field_5",
+       "title": "Поле 5"
+      },
+      {
+       "path": "field_6",
+       "title": "Поле 6"
+      },
+      {
+       "path": "field_7",
+       "title": "Поле 7"
+      },
+      {
+       "path": "field_8",
+       "title": "Поле 8"
+      },
+      {
+       "path": "field_9",
+       "title": "Поле 9"
+      },
+      {
+       "path": "field_10",
+       "title": "Поле 10"
+      },
+      {
+       "path": "values",
+       "title": "Поля по названиям"
+      },
+      {
+       "path": "screen_type",
+       "title": "Тип скриншота"
+      },
+      {
+       "path": "recognized",
+       "title": "Распознано"
+      },
+      {
+       "path": "missing",
+       "title": "Каких обязательных полей нет"
+      },
+      {
+       "path": "raw",
+       "title": "Ответ ИИ как есть"
+      }
+     ],
+     "ports": [
+      {
+       "id": "recognized",
+       "title": "Распознано"
+      },
+      {
+       "id": "not_recognized",
+       "title": "Не распознано"
+      }
+     ]
     }
    ]
   },
@@ -2580,7 +5222,7 @@
      "type": "crypto.balance",
      "version": 1,
      "title": "Баланс кошелька",
-     "description": "Баланс одного кошелька или списка из таблицы: TRON (Tronscan), Ethereum (Etherscan), Bitcoin. Сеть определяется по адресу.",
+     "description": "Баланс одного кошелька или списка из таблицы: TRON (Tronscan), Ethereum (Etherscan), Bitcoin, TON (TonAPI). Сеть определяется по адресу; все активы сети, сумма в USD.",
      "credential_type": null,
      "settings": [
       {
@@ -2596,9 +5238,15 @@
        "required": false
       },
       {
+       "name": "tonapi_credential_id",
+       "title": "Ключ TonAPI (для адресов TON, необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
        "name": "address",
        "title": "Адрес кошелька",
-       "description": "T… / 0x… / bc1…",
+       "description": "T… / 0x… / bc1… / EQ…, UQ…",
        "required": false
       },
       {
@@ -2624,12 +5272,24 @@
        "title": "Или столбец с активом",
        "description": "USDT / USD / USDC / TRX / ETH / BTC в строке; пусто — «Актив»",
        "required": false
+      },
+      {
+       "name": "all_assets",
+       "title": "Все активы сети",
+       "description": "Монета сети и её токены (USDT, USDC) — в balances; «Актив» не нужен",
+       "required": false
+      },
+      {
+       "name": "in_usd",
+       "title": "Посчитать в USD",
+       "description": "По курсу CoinGecko: usd у кошелька и usd_total по всем",
+       "required": false
       }
      ],
      "outputs": [
       {
        "path": "items",
-       "title": "address, network, asset, balance, url, error, row — {{ nX.items.0.balance }}, в «Фильтре списка» поле balance"
+       "title": "address, network, asset, balance, url, error, row; balances (все активы), usd — {{ nX.items.0.balance }}, в «Фильтре списка» поле balance"
       },
       {
        "path": "balance",
@@ -2642,6 +5302,126 @@
       {
        "path": "error_count",
        "title": "Сколько не удалось проверить"
+      },
+      {
+       "path": "usd_total",
+       "title": "Всего в USD (если «в USD»)"
+      },
+      {
+       "path": "usd_error",
+       "title": "Почему нет курса в USD"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "crypto.match_address",
+     "version": 1,
+     "title": "Найти адрес по хвосту",
+     "description": "Находит полный адрес кошелька в списке по началу и концу («TQ8b…x9Kd») или по концу: адрес со скриншота — строка таблицы.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "value",
+       "title": "Адрес или его часть",
+       "description": "Начало и конец через «…», «...» или «*»; без пропуска — конец адреса",
+       "required": true
+      },
+      {
+       "name": "items",
+       "title": "Где искать",
+       "description": "Адреса или строки таблицы",
+       "required": true
+      },
+      {
+       "name": "field",
+       "title": "Столбец с адресом",
+       "description": "Пусто — элементы списка сами адреса",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "found",
+       "title": "Найден ровно один"
+      },
+      {
+       "path": "address",
+       "title": "Полный адрес (если один)"
+      },
+      {
+       "path": "item",
+       "title": "Элемент (если один)"
+      },
+      {
+       "path": "position",
+       "title": "Место в списке (с 1, 0 — нет)"
+      },
+      {
+       "path": "matches",
+       "title": "Все подходящие элементы"
+      },
+      {
+       "path": "count",
+       "title": "Сколько подошло"
+      }
+     ],
+     "ports": [
+      {
+       "id": "found",
+       "title": "Найден один"
+      },
+      {
+       "id": "many",
+       "title": "Подходят несколько"
+      },
+      {
+       "id": "not_found",
+       "title": "Не найден"
+      }
+     ]
+    },
+    {
+     "type": "crypto.rate",
+     "version": 1,
+     "title": "Курс криптовалюты",
+     "description": "Курс монет к USD, EUR или RUB по CoinGecko: BTC, ETH, TRX, TON, USDT, USDC и другие.",
+     "credential_type": null,
+     "settings": [
+      {
+       "name": "coins",
+       "title": "Монеты",
+       "description": "Тикеры через запятую (BTC, ETH, TRX, TON, USDT, USDC) или id CoinGecko",
+       "required": false
+      },
+      {
+       "name": "currency",
+       "title": "Валюта курса",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "rates",
+       "title": "{{ nX.rates.BTC }}; тикеры — большими буквами"
+      },
+      {
+       "path": "items",
+       "title": "Курсы списком"
+      },
+      {
+       "path": "rate",
+       "title": "Курс (если монета одна)"
+      },
+      {
+       "path": "missing",
+       "title": "Монеты без курса"
       }
      ],
      "ports": [
@@ -2667,6 +5447,12 @@
       {
        "name": "etherscan_credential_id",
        "title": "Ключ Etherscan (для адресов Ethereum)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "tonapi_credential_id",
+       "title": "Ключ TonAPI (для адресов TON, необязательно)",
        "description": "",
        "required": false
       },
@@ -2752,9 +5538,15 @@
        "required": false
       },
       {
+       "name": "tonapi_credential_id",
+       "title": "Ключ TonAPI (для адресов TON, необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
        "name": "address",
        "title": "Адрес кошелька",
-       "description": "T… / 0x… / bc1…",
+       "description": "T… / 0x… / bc1… / EQ…, UQ…",
        "required": false
       },
       {
@@ -2863,6 +5655,12 @@
       {
        "name": "etherscan_credential_id",
        "title": "Ключ Etherscan (для адресов Ethereum)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "tonapi_credential_id",
+       "title": "Ключ TonAPI (для адресов TON, необязательно)",
        "description": "",
        "required": false
       },
@@ -2986,9 +5784,15 @@
        "required": false
       },
       {
+       "name": "tonapi_credential_id",
+       "title": "Ключ TonAPI (для адресов TON, необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
        "name": "address",
        "title": "Адрес кошелька",
-       "description": "T… / 0x… / bc1…",
+       "description": "T… / 0x… / bc1… / EQ…, UQ…",
        "required": false
       },
       {
@@ -3956,6 +6760,121 @@
      ]
     },
     {
+     "type": "http.request_each",
+     "version": 1,
+     "title": "HTTP-запрос по списку",
+     "description": "Запрос к API на каждый элемент списка (до 200): проверить каждый кошелёк, каждую строку. Ответы — списком.",
+     "credential_type": "api_key",
+     "settings": [
+      {
+       "name": "method",
+       "title": "Метод",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "url",
+       "title": "Адрес",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "credential_id",
+       "title": "API-ключ (необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "params",
+       "title": "Параметры адреса",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "headers",
+       "title": "Заголовки",
+       "description": "Секреты сюда не пишите: для них есть подключение «API-ключ»",
+       "required": false
+      },
+      {
+       "name": "body_type",
+       "title": "Тело запроса",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "fields",
+       "title": "Поля тела",
+       "description": "Для «JSON из полей» и «Форма»: данные из прошлых блоков сохраняют свой тип",
+       "required": false
+      },
+      {
+       "name": "body",
+       "title": "Тело (текстом)",
+       "description": "Для «JSON (текстом)» и «Текст»",
+       "required": false
+      },
+      {
+       "name": "response",
+       "title": "Ответ",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "on_error",
+       "title": "Если запрос элемента не удался",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "timeout",
+       "title": "Ждать ответ, секунд",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "items",
+       "title": "Список",
+       "description": "Запрос на каждый элемент: {{ item.поле }} — элемент, {{ index }} — номер",
+       "required": true
+      },
+      {
+       "name": "pause_ms",
+       "title": "Пауза между запросами, мс",
+       "description": "Лимиты API",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "results",
+       "title": "{{ nX.results.0.body.… }}"
+      },
+      {
+       "path": "ok_count",
+       "title": "Успешных"
+      },
+      {
+       "path": "failed_count",
+       "title": "С ошибкой"
+      },
+      {
+       "path": "total",
+       "title": "Элементов"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Все успешно"
+      },
+      {
+       "id": "error",
+       "title": "Есть ошибки"
+      }
+     ]
+    },
+    {
      "type": "metrika.offline_conversion",
      "version": 1,
      "title": "Яндекс.Метрика: офлайн-конверсия",
@@ -4007,6 +6926,105 @@
       {
        "path": "status",
        "title": "Статус загрузки"
+      }
+     ],
+     "ports": [
+      {
+       "id": "default",
+       "title": "Далее"
+      }
+     ]
+    },
+    {
+     "type": "metrika.report",
+     "version": 1,
+     "title": "Яндекс.Метрика: отчёт",
+     "description": "Считает визиты, посетителей, источники за период — по одному или нескольким счётчикам, с суммой и разбивкой.",
+     "credential_type": "yandex_metrika",
+     "settings": [
+      {
+       "name": "credential_id",
+       "title": "Яндекс.Метрика",
+       "description": "",
+       "required": true
+      },
+      {
+       "name": "counters",
+       "title": "Счётчики (ID через запятую, пусто — из подключения)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "metrics",
+       "title": "Что считать (метрики через запятую)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "dimensions",
+       "title": "Разбить по (группировки, необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "filters",
+       "title": "Фильтр (необязательно)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "period",
+       "title": "За какой период",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "date_from",
+       "title": "С (дата)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "date_to",
+       "title": "По (дата, пусто — сегодня)",
+       "description": "",
+       "required": false
+      },
+      {
+       "name": "limit",
+       "title": "Не больше строк",
+       "description": "",
+       "required": false
+      }
+     ],
+     "outputs": [
+      {
+       "path": "totals",
+       "title": "Сумма по всем счётчикам: {{ nX.totals.visits }}"
+      },
+      {
+       "path": "total",
+       "title": "Итог первой метрики"
+      },
+      {
+       "path": "summary",
+       "title": "«120 (30+60+20+10)» — по счётчикам"
+      },
+      {
+       "path": "by_counter",
+       "title": "counter и итоги каждого"
+      },
+      {
+       "path": "rows",
+       "title": "Группировки и метрики: {{ nX.rows.0.lastTrafficSource }}, …visits"
+      },
+      {
+       "path": "date_from",
+       "title": "С даты"
+      },
+      {
+       "path": "date_to",
+       "title": "По дату"
       }
      ],
      "ports": [

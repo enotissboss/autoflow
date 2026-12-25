@@ -6,6 +6,8 @@ value does not fit (a wallet the explorer could not check has no balance): it is
 limit»; its error is shown by the block that made it.
 """
 
+import json
+import re
 from typing import Any, ClassVar
 
 from pydantic import Field
@@ -26,15 +28,23 @@ from allautimize.application.blocks.values import (
     OPERATORS,
     ListValue,
     TextValue,
+    as_text,
     compare,
     get_path,
     list_template_field,
 )
 
-__all__ = ["FilterList", "FilterListSettings", "FilterListOutput", "MAX_ITEMS"]
+__all__ = ["FilterList", "FilterListSettings", "FilterListOutput", "MAX_ITEMS", "listed"]
 
 #: int: Longest list a list block takes.
 MAX_ITEMS = 1000
+#: dict[str, str]: Comparisons of the filter: those of conditions and «in a list» (этап 4).
+FILTER_OPERATORS = {
+    **OPERATORS,
+    "in_list": "есть в списке",
+    "not_in_list": "нет в списке",
+}
+_LIST_OPERATORS = frozenset({"in_list", "not_in_list"})
 
 
 class FilterListSettings(BlockSettings):
@@ -48,7 +58,7 @@ class FilterListSettings(BlockSettings):
         examples=["balance", "row.Лимит"],
         description="Через точку; пусто — сам элемент",
     )
-    operator: str = choice_field("Сравнение", OPERATORS, "lt")
+    operator: str = choice_field("Сравнение", FILTER_OPERATORS, "lt")
     value: TextValue = template_field(
         "Значение", default="", examples=["100"], description="Если не задано поле для сравнения"
     )
@@ -74,6 +84,7 @@ class FilterList(Block[FilterListSettings, FilterListOutput]):
 
     type: ClassVar[str] = "transform.filter_list"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"value_field"})
     category: ClassVar[BlockCategory] = BlockCategory.TRANSFORM
     title: ClassVar[str] = "Фильтр списка"
     description: ClassVar[str] = (
@@ -104,12 +115,32 @@ class FilterList(Block[FilterListSettings, FilterListOutput]):
                 )
                 if settings.operator in NUMERIC_OPERATORS and _empty(left, right):
                     continue
-                fits = compare(left, settings.operator, right)
+                if settings.operator in _LIST_OPERATORS:
+                    inside = as_text(left).strip() in listed(right)
+                    fits = inside == (settings.operator == "in_list")
+                else:
+                    fits = compare(left, settings.operator, right)
             except FatalError as error:
                 raise FatalError(f"Элемент {index}: {error.message}") from error
             if fits:
                 kept.append(item)
         return BlockResult(FilterListOutput(items=kept, count=len(kept), total=len(settings.items)))
+
+
+def listed(value: Any) -> set[str]:
+    """Texts of a list for «есть в списке»: a list of a template (as JSON text), or lines and
+    commas of a text («TXyz, 0xAbc»).
+    """
+    if isinstance(value, list):
+        items: list[Any] = value
+    else:
+        text = as_text(value).strip()
+        try:
+            parsed = json.loads(text) if text.startswith("[") else None
+        except ValueError:
+            parsed = None
+        items = parsed if isinstance(parsed, list) else re.split(r"[\n,;]", text)
+    return {as_text(item).strip() for item in items if as_text(item).strip()}
 
 
 def _empty(*values: Any) -> bool:

@@ -4,7 +4,8 @@ Credentials are looked up only among those of the automation owner (CLAUDE.md §
 schema cannot use a bot of another user even with its id.
 """
 
-from datetime import date
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -28,6 +29,7 @@ from allautimize.application.blocks.base import (
     ValuesStore,
 )
 from allautimize.application.blocks.credential_kinds import EMAIL_CREDENTIAL, fits
+from allautimize.application.blocks.flow.call import CALL_DEPTH, CALL_TRIGGER, MAX_CALL_DEPTH
 from allautimize.application.blocks.telegram.base import (
     TELEGRAM_BOT_CREDENTIAL,
     TELEGRAM_CREDENTIAL,
@@ -42,11 +44,13 @@ from allautimize.application.clients.safe_http import SafeHttp
 from allautimize.application.clients.telegram_user import TelegramAccounts, TelegramUserClient
 from allautimize.application.executor.browser import BoundBrowser, BrowserClient
 from allautimize.application.executor.explorers import ExplorerClients, explorer_of
+from allautimize.application.executor.run_starter import RunStarter
 from allautimize.application.models.app.crypto import Network
 from allautimize.application.models.db.ai_usage import AddAiUsageCommand
 from allautimize.application.models.db.credentials import CredentialSecret
 from allautimize.application.models.db.executions import Execution
 from allautimize.application.repositories.postgresql.ai_usage import AiUsageRepository
+from allautimize.application.repositories.postgresql.automations import AutomationRepository
 from allautimize.application.repositories.postgresql.credentials import CredentialRepository
 from allautimize.application.repositories.postgresql.node_states import NodeStateRepository
 from allautimize.application.repositories.postgresql.telegram_peers import TelegramPeerRepository
@@ -252,6 +256,49 @@ class BoundTelegramBot:
             )
         return peer.user_id
 
+    async def history(
+        self,
+        chat_id: int | str,
+        since: datetime,
+        limit: int,
+        until: datetime | None = None,
+        thread_id: int = 0,
+    ) -> list[dict[str, Any]]:
+        """A bot does not read history.
+
+        Raises:
+            FatalError: Always.
+        """
+        raise FatalError(
+            "Историю чата читает только аккаунт Telegram: бот видит лишь новые сообщения"
+        )
+
+    async def ring(self, person: int | str, seconds: int) -> bool:
+        """A bot does not call.
+
+        Raises:
+            FatalError: Always.
+        """
+        raise FatalError("Звонит только аккаунт Telegram: бот звонить не умеет")
+
+    async def chat_members(self, chat_id: int | str, limit: int) -> list[dict[str, Any]]:
+        """A bot does not list members.
+
+        Raises:
+            FatalError: Always.
+        """
+        raise FatalError("Участников чата видит только аккаунт Telegram: бот видит лишь админов")
+
+    async def message_chain(
+        self, chat_id: int | str, message_id: int, depth: int = 0
+    ) -> list[dict[str, Any]]:
+        """A bot does not read a message by id.
+
+        Raises:
+            FatalError: Always.
+        """
+        raise FatalError("Сообщение по ID читает только аккаунт Telegram: бот так не умеет")
+
     async def _slot(self, chat_id: int | str) -> None:
         """Wait until the bot and the chat may get one more message.
 
@@ -273,17 +320,24 @@ class BoundTelegramBot:
         text: str,
         reply_to_message_id: int | None = None,
         buttons: list[tuple[str, str]] | None = None,
+        thread_id: int | None = None,
     ) -> int:
         """Send a plain text message; see :meth:`TelegramBotClient.send_message`."""
         await self._slot(chat_id)
         return await self._client.send_message(
-            self._bot, chat_id, text, reply_to_message_id, buttons
+            self._bot, chat_id, text, reply_to_message_id, buttons, thread_id
         )
 
-    async def send_photo(self, chat_id: int | str, photo: str | bytes, caption: str = "") -> int:
+    async def send_photo(
+        self,
+        chat_id: int | str,
+        photo: str | bytes,
+        caption: str = "",
+        thread_id: int | None = None,
+    ) -> int:
         """Send a photo by ``file_id`` or a JPEG; see :meth:`TelegramBotClient.send_photo`."""
         await self._slot(chat_id)
-        return await self._client.send_photo(self._bot, chat_id, photo, caption)
+        return await self._client.send_photo(self._bot, chat_id, photo, caption, thread_id)
 
     async def edit_message_text(self, chat_id: int | str, message_id: int, text: str) -> None:
         """Change a message; see :meth:`TelegramBotClient.edit_message_text`."""
@@ -348,6 +402,51 @@ class BoundTelegramAccount:
     async def user_chat(self, username: str) -> int | str:
         """An account finds a person by ``@username`` itself."""
         return "@" + username.lstrip("@")
+
+    async def history(
+        self,
+        chat_id: int | str,
+        since: datetime,
+        limit: int,
+        until: datetime | None = None,
+        thread_id: int = 0,
+    ) -> list[dict[str, Any]]:
+        """Messages of a chat; see :meth:`TelegramUserClient.history` (10 readings a minute)."""
+        if await self._limiter.hit(f"tg:user:{self._data.user_id}:history", 10, 60) is not None:
+            raise RetryableError("Слишком часто читается история чатов", 30)
+        return await self._client.history(
+            await self._connected(), chat_id, since, limit, until, thread_id
+        )
+
+    async def ring(self, person: int | str, seconds: int) -> bool:
+        """Ring a person; see :meth:`TelegramUserClient.ring`.
+
+        A person — at most once a minute, an account — at most 20 calls an hour: calls to
+        strangers too often get an account limited by Telegram.
+
+        Raises:
+            FatalError: Too many calls.
+        """
+        account = f"tg:user:{self._data.user_id}"
+        if await self._limiter.hit(f"{account}:ring:{str(person).lower()}", 1, 60) is not None:
+            raise FatalError("Этому человеку уже звонили в последнюю минуту")
+        if await self._limiter.hit(f"{account}:rings", 20, 3600) is not None:
+            raise FatalError("Аккаунт звонил слишком часто: не больше 20 звонков в час")
+        return await self._client.ring(await self._connected(), person, seconds)
+
+    async def chat_members(self, chat_id: int | str, limit: int) -> list[dict[str, Any]]:
+        """Members of a group; see :meth:`TelegramUserClient.chat_members` (10 a minute)."""
+        if await self._limiter.hit(f"tg:user:{self._data.user_id}:members", 10, 60) is not None:
+            raise RetryableError("Слишком часто читаются участники чатов", 30)
+        return await self._client.chat_members(await self._connected(), chat_id, limit)
+
+    async def message_chain(
+        self, chat_id: int | str, message_id: int, depth: int = 0
+    ) -> list[dict[str, Any]]:
+        """A message and its chain; see :meth:`TelegramUserClient.message_chain` (30 a minute)."""
+        if await self._limiter.hit(f"tg:user:{self._data.user_id}:messages", 30, 60) is not None:
+            raise RetryableError("Слишком часто читаются сообщения по ID", 30)
+        return await self._client.message_chain(await self._connected(), chat_id, message_id, depth)
 
     async def _dialog(self, chat_id: int | str) -> None:
         """Count a new private dialog of the day; stop after a flood ban of Telegram.
@@ -417,6 +516,7 @@ class BoundTelegramAccount:
         text: str,
         reply_to_message_id: int | None = None,
         buttons: list[tuple[str, str]] | None = None,
+        thread_id: int | None = None,
     ) -> int:
         """Send a plain text message; see :meth:`TelegramUserClient.send_message`."""
         if buttons:
@@ -426,7 +526,7 @@ class BoundTelegramAccount:
         await self._slot(chat_id)
         try:
             sent = await self._client.send_message(
-                await self._connected(), chat_id, text, reply_to_message_id
+                await self._connected(), chat_id, text, reply_to_message_id, None, thread_id
             )
         except FatalError as error:
             await self._flood(error)
@@ -434,12 +534,20 @@ class BoundTelegramAccount:
         await self._sent(chat_id)
         return sent
 
-    async def send_photo(self, chat_id: int | str, photo: str | bytes, caption: str = "") -> int:
+    async def send_photo(
+        self,
+        chat_id: int | str,
+        photo: str | bytes,
+        caption: str = "",
+        thread_id: int | None = None,
+    ) -> int:
         """Send a photo of the account or a JPEG; see :meth:`TelegramUserClient.send_photo`."""
         await self._dialog(chat_id)
         await self._slot(chat_id)
         try:
-            sent = await self._client.send_photo(await self._connected(), chat_id, photo, caption)
+            sent = await self._client.send_photo(
+                await self._connected(), chat_id, photo, caption, thread_id
+            )
         except FatalError as error:
             await self._flood(error)
             raise
@@ -636,8 +744,10 @@ class LimitedAi:
         self._credential_id = credential_id
         self._api_key = api_key
 
-    async def ask(self, model: str, system: str, prompt: str, image: bytes | None) -> AiReply:
-        """Ask a model if the owner has requests left today.
+    async def ask(
+        self, model: str, system: str, prompt: str, image: bytes | list[bytes] | None
+    ) -> AiReply:
+        """Ask a model if the owner has requests left today (photos — one request).
 
         Raises:
             FatalError: The key is rejected, the limit is used up, the request is rejected.
@@ -713,6 +823,21 @@ class AutomationValues:
         """Add to a number atomically."""
         return await self._repository.add(self._automation_id, key, delta)
 
+    async def get_data(self, key: str) -> Any | None:
+        """Data of a key, or ``None``."""
+        return await self._repository.get_data(self._automation_id, key)
+
+    async def update_data(
+        self, key: str, change: Callable[[Any | None], Any], ttl: timedelta | None
+    ) -> Any:
+        """Change the data of a key under a lock of its row."""
+        expires_at = datetime.now(UTC) + ttl if ttl is not None else None
+        return await self._repository.update_data(self._automation_id, key, change, expires_at)
+
+    async def delete(self, key: str) -> bool:
+        """Forget a key."""
+        return await self._repository.forget(self._automation_id, key)
+
 
 class RunContext:
     """Context of one run.
@@ -747,6 +872,8 @@ class RunContext:
         node_states: NodeStateRepository | None = None,
         browser: BrowserClient | None = None,
         shots: ScreenshotStore | None = None,
+        starter: RunStarter | None = None,
+        automations: AutomationRepository | None = None,
     ) -> None:
         """Init context.
 
@@ -771,6 +898,8 @@ class RunContext:
             node_states: States of nodes between runs.
             browser: Scenarios of «Действия на сайте» in the ``browser`` processes.
             shots: Screenshots of runs.
+            starter: Starts of the runs of «Запустить для каждого».
+            automations: Switched-on automations it may start.
         """
         self.execution_id: UUID = execution.id
         self.automation_id: UUID = execution.automation_id
@@ -799,6 +928,8 @@ class RunContext:
         self._node_states = node_states
         self._browser = browser
         self._shots = shots
+        self._starter = starter
+        self._automations = automations
         #: dict[str, dict]: New states of nodes of this run; the engine saves them at the end.
         self.pending_states: dict[str, dict[str, Any]] = {}
 
@@ -964,6 +1095,61 @@ class RunContext:
         if self._node_states is None:
             return None
         return await self._node_states.get(self.automation_id, self.node_id)
+
+    async def keep_image(self, data: bytes) -> str:
+        """Keep a picture of this run in the store of screenshots; see ``ExecutionContext``.
+
+        Raises:
+            FatalError: No store of screenshots in this process.
+        """
+        if self._shots is None:
+            raise FatalError("Картинки запуска здесь не хранятся")
+        return await self._shots.put(self.execution_id, data, settings.BROWSER.SHOT_TTL)
+
+    async def call_automation(self, automation_id: UUID, items: list[Any]) -> list[UUID]:
+        """Start a switched-on automation of the owner once per item; see ``ExecutionContext``.
+
+        Raises:
+            FatalError: Not available in this process, the automation itself, a too deep chain,
+                no such switched-on automation of the owner, or no trigger for calls in it.
+        """
+        if self._starter is None or self._automations is None:
+            raise FatalError("Запуск других автоматизаций недоступен")
+        if automation_id == self.automation_id:
+            raise FatalError("Автоматизация не может запускать сама себя")
+        depth = int(self.trigger_payload.get(CALL_DEPTH) or 0)
+        if depth >= MAX_CALL_DEPTH:
+            raise FatalError(f"Слишком длинная цепочка запусков: не больше {MAX_CALL_DEPTH}")
+        target = await self._automations.get_active(automation_id)
+        if target is None or target.owner_id != self.owner_id:
+            raise FatalError("Автоматизация не найдена или не включена")
+        nodes = target.graph.get("nodes") or []
+        trigger = next((n for n in nodes if n.get("type") == CALL_TRIGGER), None)
+        if trigger is None:
+            raise FatalError("В автоматизации нет триггера «Вызвана из другой автоматизации»")
+        started: list[UUID] = []
+        for index, item in enumerate(items, 1):
+            payload = {
+                "item": item,
+                "index": index,
+                "total": len(items),
+                "parent_automation_id": str(self.automation_id),
+                "parent_execution_id": str(self.execution_id),
+                CALL_DEPTH: depth + 1,
+            }
+            run_id = await self._starter.start(
+                automation_id,
+                target.active_version,
+                payload,
+                # A repeated step (a retry) does not start the item again.
+                dedup_key=f"call:{self.execution_id}:{self.node_id}:{index}",
+                owner_id=self.owner_id,
+                trigger_node_id=str(trigger["id"]),
+                limited=False,
+            )
+            if run_id is not None:
+                started.append(run_id)
+        return started
 
     def save_state(self, state: dict[str, Any]) -> None:
         """New state of the running node; the engine saves it (see ``ExecutionContext``)."""

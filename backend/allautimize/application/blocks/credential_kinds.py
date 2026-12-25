@@ -20,6 +20,8 @@ __all__ = [
     "METRIKA_CREDENTIAL",
     "TRONSCAN_CREDENTIAL",
     "ETHERSCAN_CREDENTIAL",
+    "TONAPI_CREDENTIAL",
+    "JIRA_CREDENTIAL",
 ]
 
 #: str: Type of the credential with a Telegram bot token.
@@ -60,9 +62,14 @@ BITRIX24_CREDENTIAL = "bitrix24"
 NOTION_CREDENTIAL = "notion"
 #: str: amoCRM account and a long-lived token of a private integration.
 AMOCRM_CREDENTIAL = "amocrm"
+#: str: Jira: the address and a token (Data Center — Personal Access Token, Cloud — email and
+#: API token).
+JIRA_CREDENTIAL = "jira"
 #: str: OAuth token of Yandex Metrica and a counter.
 METRIKA_CREDENTIAL = "yandex_metrika"
 #: str: API key of Tronscan (TRON addresses of the «Крипто» blocks).
 TRONSCAN_CREDENTIAL = "tronscan"
+#: str: Key of TonAPI (TON); without it TonAPI answers at its public limit.
+TONAPI_CREDENTIAL = "tonapi"
 #: str: API key of Etherscan (Ethereum addresses of the «Крипто» blocks).
 ETHERSCAN_CREDENTIAL = "etherscan"

@@ -68,7 +68,8 @@ export function CredentialsPage() {
       <PageHeader title={group ? `Подключения группы «${group.name}»` : "Подключения"} actions={addButton} />
       {group && (
         <Text size="sm" c="dimmed" mb="md">
-          Секреты подключений группы у владельца ({group.owner_name}). Участники выбирают их в блоках, значения не видит никто.
+          Секреты подключений группы у владельца ({group.owner_name}). Участники выбирают их в блоках,
+          значения не видит никто.
         </Text>
       )}
       {loading ? (
@@ -149,7 +150,7 @@ function CredentialRow({ c, types, owner }: { c: Credential; types: CredentialTy
       title: "Удалить подключение?",
       message:
         c.used_in_automations > 0
-          ? `«${c.name}» используется в автоматизациях: ${c.used_in_automations}. Блоки с ним перестанут работать.`
+          ? `«${c.name}» используется в автоматизациях: ${c.used_in_automations}. Подключение будет убрано из блоков, затронутые автоматизации будут выключены. Для запуска выберите другое подключение и опубликуйте схему.`
           : `«${c.name}» будет удалено.`,
       confirmLabel: "Удалить",
     });
@@ -240,10 +241,7 @@ function CredentialRow({ c, types, owner }: { c: Credential; types: CredentialTy
             <Alert color="orange" p="xs" withCloseButton onClose={() => setConflict(null)}>
               <Stack gap={2}>
                 <Text size="sm">{conflict}</Text>
-                <Text size="xs">
-                  Используется в автоматизациях: {c.used_in_automations}. Сначала выключите их или выберите в
-                  блоках другое подключение.
-                </Text>
+                <Text size="xs">Не удалось удалить подключение. Обновите страницу и повторите попытку.</Text>
               </Stack>
             </Alert>
           </Table.Td>

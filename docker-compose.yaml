@@ -158,11 +158,25 @@ services:
   # Chromium для блока «Действия на сайте»: отдельный процесс, чтобы тяжёлая или зависшая страница
   # не роняла executor. Берёт сценарии из очереди browser.tasks; все запросы страниц — через
   # проверяющий прокси внутри контейнера (во внутреннюю сеть сервера страница не попадёт).
+  # Без x-app и backend/.env: в контейнере, где страницы пользователей, — только доступ к RabbitMQ.
+  # Ни ключа подключений, ни токена бота, ни паролей Postgres/Redis здесь быть не должно.
   browser:
-    <<: *app
+    logging: *logging
     build:
       context: ./backend
       dockerfile: browser.Dockerfile
+    environment:
+      RABBITMQ__HOST: rabbitmq
+      RABBITMQ__PORT: 5672
+      RABBITMQ__USER: ${RABBITMQ_USER}
+      RABBITMQ__PASSWORD: ${RABBITMQ_PASSWORD}
+      API__LOGGER__LEVEL: INFO
+      # Разделы POSTGRES и REDIS обязательны в settings.py, но browser их не использует:
+      # только имя хоста и пустой пароль, без настоящих учётных данных.
+      POSTGRES__HOST_EXTERNAL: postgres
+      REDIS__PASSWORD: ""
+    restart: unless-stopped
+    profiles: ["app"]
     command: ["python", "-m", "allautimize.browser"]
     stop_grace_period: 30s
     # Chromium держит страницы в /dev/shm; память — с запасом на 2 страницы (BROWSER__MAX_PAGES).

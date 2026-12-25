@@ -178,6 +178,15 @@ class HttpRequest(Block[HttpRequestSettings, HttpRequestOutput]):
 
     type: ClassVar[str] = "http.request"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "params",
+            "headers",
+            "response",
+            "on_error",
+            "timeout",
+        }
+    )
     category: ClassVar[BlockCategory] = BlockCategory.ACTION
     title: ClassVar[str] = "HTTP-запрос"
     description: ClassVar[str] = (

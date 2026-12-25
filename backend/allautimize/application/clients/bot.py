@@ -59,7 +59,7 @@ MAX_DOWNLOAD = 20 * 1024 * 1024
 DOWNLOAD_TIMEOUT = 60
 #: list[str]: Updates the bots of users receive: messages, and reactions (the bot must be an
 #: admin of the group to get them).
-ALLOWED_UPDATES = ["message", "message_reaction", "callback_query"]
+ALLOWED_UPDATES = ["message", "edited_message", "message_reaction", "callback_query"]
 
 
 @dataclass(frozen=True)
@@ -82,6 +82,9 @@ class TelegramUpdate:
     #: str: Stable id of the event for unique runs; empty — ``update_id`` (bots). Accounts
     #: number their updates anew after a restart, so theirs is ``u<chat>_<message>``.
     key: str = ""
+    #: dict[str, Any] | None: Bot API ``Message`` that was edited (TZ-aurora, этап 4): only the
+    #: triggers that ask for edits get it; the waits and the albums do not.
+    edited: dict[str, Any] | None = None
 
     @property
     def dedup(self) -> str:
@@ -161,6 +164,7 @@ class TelegramBotClient:
         text: str,
         reply_to_message_id: int | None = None,
         buttons: list[tuple[str, str]] | None = None,
+        thread_id: int | None = None,
     ) -> int:
         """Send a plain text message (without markup), optionally with buttons under it.
 
@@ -171,6 +175,7 @@ class TelegramBotClient:
             reply_to_message_id: Message to reply to; if it is deleted, the message is
                 sent without the reply.
             buttons: (text, callback data) of inline buttons, one button per row.
+            thread_id: Topic of a supergroup (``None`` — the chat itself).
 
         Returns:
             Id of the sent message.
@@ -199,6 +204,7 @@ class TelegramBotClient:
                 text=text,
                 reply_parameters=reply,
                 reply_markup=markup,
+                message_thread_id=thread_id,
                 request_timeout=REQUEST_TIMEOUT,
             )
         except TelegramAPIError as error:
@@ -206,7 +212,12 @@ class TelegramBotClient:
         return message.message_id
 
     async def send_photo(
-        self, bot: Bot, chat_id: int | str, photo: str | bytes, caption: str = ""
+        self,
+        bot: Bot,
+        chat_id: int | str,
+        photo: str | bytes,
+        caption: str = "",
+        thread_id: int | None = None,
     ) -> int:
         """Send a photo by its ``file_id`` (a photo the bot received or sent before), or a JPEG
         file (a screenshot of a run).
@@ -227,6 +238,7 @@ class TelegramBotClient:
                     else photo
                 ),
                 caption=caption or None,
+                message_thread_id=thread_id,
                 request_timeout=REQUEST_TIMEOUT,
             )
         except TelegramAPIError as error:
@@ -417,6 +429,11 @@ class TelegramBotClient:
                 callback=(
                     update.callback_query.model_dump(mode="json", by_alias=True, exclude_none=True)
                     if update.callback_query is not None
+                    else None
+                ),
+                edited=(
+                    update.edited_message.model_dump(mode="json", by_alias=True, exclude_none=True)
+                    if update.edited_message is not None
                     else None
                 ),
             )

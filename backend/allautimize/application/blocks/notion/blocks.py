@@ -82,6 +82,7 @@ class NotionAddRow(ServiceBlock[AddRowSettings, RowOutput]):
     credential_type: ClassVar[str | None] = NOTION_CREDENTIAL
     Settings = AddRowSettings
     Output = RowOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"id", "url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: AddRowSettings
@@ -138,6 +139,14 @@ class NotionFindRows(ServiceBlock[FindRowsSettings, FindRowsOutput]):
     )
     Settings = FindRowsSettings
     Output = FindRowsOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "first.id",
+            "first.url",
+            "rows[].id",
+            "rows[].url",
+        }
+    )
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: FindRowsSettings
@@ -201,6 +210,7 @@ class NotionUpdateRow(ServiceBlock[UpdateRowSettings, RowOutput]):
     credential_type: ClassVar[str | None] = NOTION_CREDENTIAL
     Settings = UpdateRowSettings
     Output = RowOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"id", "url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: UpdateRowSettings
@@ -235,6 +245,7 @@ class NotionAppendText(ServiceBlock[AppendTextSettings, RowOutput]):
     credential_type: ClassVar[str | None] = NOTION_CREDENTIAL
     Settings = AppendTextSettings
     Output = RowOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"id", "url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: AppendTextSettings

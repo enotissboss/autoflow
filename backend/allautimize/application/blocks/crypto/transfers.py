@@ -107,6 +107,14 @@ class WalletTransfers(Block[WalletTransfersSettings, WalletTransfersOutput]):
 
     type: ClassVar[str] = "crypto.transfers"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "asset_field",
+            "min_amount",
+            "min_amount_field",
+            "timezone",
+        }
+    )
     category: ClassVar[BlockCategory] = BlockCategory.ACTION
     title: ClassVar[str] = "Переводы кошелька"
     description: ClassVar[str] = (
@@ -117,6 +125,19 @@ class WalletTransfers(Block[WalletTransfersSettings, WalletTransfersOutput]):
     retry: ClassVar[RetryPolicy] = RetryPolicy(max_attempts=1)
     Settings = WalletTransfersSettings
     Output = WalletTransfersOutput
+    # Переводы и ошибки по кошелькам — без адресов (свой, отправитель, получатель) и строки таблицы.
+    history_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "items[].network",
+            "items[].asset",
+            "items[].direction",
+            "items[].hash",
+            "items[].time",
+            "items[].time_text",
+            "items[].url",
+            "errors[].error",
+        }
+    )
 
     async def run(
         self, settings: WalletTransfersSettings, ctx: ExecutionContext

@@ -36,7 +36,9 @@ from allautimize.application.blocks.base import (
     BlockResult,
     FatalError,
     RetryableError,
+    TriggerBlock,
     WaitBlock,
+    WaitFor,
 )
 from allautimize.application.blocks.credential_kinds import overlaps
 from allautimize.application.blocks.registry import AnyBlock, BlockRegistry
@@ -52,6 +54,7 @@ from allautimize.application.executor.browser import BrowserClient
 from allautimize.application.executor.context import CredentialSecrets, RunContext
 from allautimize.application.executor.explorers import ExplorerClients
 from allautimize.application.executor.metrics import ExecutorMetrics
+from allautimize.application.executor.run_starter import RunStarter
 from allautimize.application.models.app.graph import Edge, Graph, Node
 from allautimize.application.models.db.executions import (
     Execution,
@@ -59,7 +62,7 @@ from allautimize.application.models.db.executions import (
     SaveStepCommand,
     StepStatus,
 )
-from allautimize.application.models.db.waits import CreateWaitCommand
+from allautimize.application.models.db.waits import CreateWaitCommand, Wait
 from allautimize.application.models.messages.runs import RunMessage
 from allautimize.application.repositories.postgresql.ai_usage import AiUsageRepository
 from allautimize.application.repositories.postgresql.automations import AutomationRepository
@@ -157,6 +160,7 @@ class Engine:
         node_states: NodeStateRepository,
         browser: BrowserClient,
         shots: ScreenshotStore,
+        starter: RunStarter,
     ) -> None:
         """Init engine.
 
@@ -185,6 +189,7 @@ class Engine:
             node_states: States of nodes between runs («только новые с прошлого запуска»).
             browser: Scenarios of «Действия на сайте» in the ``browser`` processes.
             shots: Screenshots of runs: deleted when a run finishes.
+            starter: Starts the runs of «Запустить для каждого».
         """
         self._executions = executions
         self._automations = automations
@@ -211,6 +216,7 @@ class Engine:
         self._node_states = node_states
         self._browser = browser
         self._shots = shots
+        self._starter = starter
 
     async def execute(self, execution_id: UUID) -> None:
         """Run a queued run to the end and save its steps and result.
@@ -242,28 +248,7 @@ class Engine:
             return
         execution, graph, owner_id = started
 
-        ctx = RunContext(
-            execution,
-            owner_id,
-            self._secrets,
-            self._bots,
-            self._telegram_client,
-            self._sheets,
-            self._openrouter,
-            self._ai_quota,
-            self._ai_usage,
-            self._limiter,
-            self._telegram_credentials(graph),
-            self._values,
-            self._accounts,
-            self._http,
-            self._mail,
-            self._peers,
-            self._explorers,
-            self._node_states,
-            self._browser,
-            self._shots,
-        )
+        ctx = self._context(execution, owner_id, self._telegram_credentials(graph))
         run_timeout = settings.EXECUTOR.RUN_TIMEOUT
         try:
             async with asyncio.timeout(run_timeout):
@@ -282,6 +267,57 @@ class Engine:
         else:
             await self._save_states(ctx)
             await self._finish(execution_id, ExecutionStatus.SUCCESS)
+
+    def _context(
+        self, execution: Execution, owner_id: UUID, telegram_credentials: list[UUID]
+    ) -> RunContext:
+        """Context of a run: its data and the clients bound to its owner."""
+        return RunContext(
+            execution,
+            owner_id,
+            self._secrets,
+            self._bots,
+            self._telegram_client,
+            self._sheets,
+            self._openrouter,
+            self._ai_quota,
+            self._ai_usage,
+            self._limiter,
+            telegram_credentials,
+            self._values,
+            self._accounts,
+            self._http,
+            self._mail,
+            self._peers,
+            self._explorers,
+            self._node_states,
+            self._browser,
+            self._shots,
+            self._starter,
+            self._automations,
+        )
+
+    async def remind(self, wait: Wait) -> None:
+        """«Если нет ответа — напомнить» of a waiting node (``workers/wait_reminders.py``).
+
+        The run stays paused: the block sends its reminder with the context of the run (the
+        trigger of the run, the bots of its owner).
+
+        Raises:
+            BlockError: The settings or the bot are wrong, or Telegram is unavailable.
+        """
+        block = self._registry.get(wait.block_type, wait.block_version)
+        if not isinstance(block, WaitBlock):
+            return  # unknown block: the deadline resolves the wait
+        try:
+            execution = await self._executions.get(wait.execution_id)
+        except EmptyResult:
+            return  # the run is deleted with its wait
+        credentials = [wait.credential_id] if wait.credential_id is not None else []
+        ctx = self._context(execution, wait.owner_id, credentials)
+        ctx.node_id = wait.node_id
+        async with asyncio.timeout(block.timeout):
+            await block.remind(block.parse_settings(wait.settings), ctx)
 
     async def _drop_shots(self, execution_id: UUID) -> None:
         """Delete the screenshots of a finished run; a Redis failure leaves them to the TTL."""
@@ -619,11 +655,7 @@ class Engine:
                 credential_id=wait.credential_id,
                 owner_id=ctx.owner_id,
                 deadline=started_at + min(wait.timeout, MAX_WAIT),
-                # A poll is checked at once: what it waits for may be there already.
-                next_check_at=started_at if wait.check_every is not None else None,
-                check_every_s=(
-                    int(wait.check_every.total_seconds()) if wait.check_every is not None else None
-                ),
+                **self._checks(wait, started_at),
             )
         )
         logger.info(
@@ -631,6 +663,25 @@ class Engine:
             extra={"context": {**context, "node_id": node.id, "kind": wait.kind.value}},
         )
         raise _Paused
+
+    @staticmethod
+    def _checks(wait: WaitFor, started_at: datetime) -> dict[str, Any]:
+        """When a wait is looked at before its deadline: a poll — at once and every
+        ``check_every``; reminders — every ``remind_every`` (TZ-controls, этап 6).
+        """
+        if wait.check_every is not None:
+            # A poll is checked at once: what it waits for may be there already.
+            return {
+                "next_check_at": started_at,
+                "check_every_s": int(wait.check_every.total_seconds()),
+            }
+        if wait.remind_every is not None and wait.remind_times > 0:
+            return {
+                "next_check_at": started_at + wait.remind_every,
+                "check_every_s": int(wait.remind_every.total_seconds()),
+                "reminders_left": wait.remind_times,
+            }
+        return {}
 
     @staticmethod
     def _render(node: Node, block: AnyBlock, outputs: dict[str, Any]) -> dict[str, Any]:
@@ -732,8 +783,31 @@ class Engine:
                 attempts=max(attempts, 1),
                 started_at=started_at,
                 duration_ms=int((monotonic() - started) * 1000),
+                summary=None if ctx.is_test else self._summary(node, input_, output),
             )
         )
+
+    def _summary(
+        self, node: Node, input_: dict[str, Any] | None, output: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """What the history keeps of a step when the run is finished (``finish`` puts it).
+
+        The settings as saved (templates, not their values) and the summary of the output
+        (:meth:`Block.history_output`); the data of the run itself are not kept.
+        """
+        if input_ is None and output is None:
+            return None
+        block = self._registry.get(node.type, node.version)
+        if block is None:
+            return None
+        summary: dict[str, Any] = {}
+        if input_ is not None:
+            summary["input"] = block.history_input(dict(node.settings))
+        if output is not None:
+            summary["output"] = block.history_output(output)
+        if isinstance(block, TriggerBlock):
+            summary["trigger"] = True
+        return summary
 
     @staticmethod
     def _failure(node: Node, block: AnyBlock, message: str) -> str:

@@ -11,6 +11,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# ffmpeg (и ffprobe): кадры из видео и кружков для «ИИ: данные с видео» (TZ-aurora, этап 12).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 # 1. Зависимости — отдельным слоем: пересобирается, только когда меняются pyproject.toml / uv.lock.
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \

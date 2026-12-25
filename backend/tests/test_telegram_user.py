@@ -98,13 +98,14 @@ class CredentialKindsTest(unittest.TestCase):
             "telegram.send_photo",
             "telegram.wait_message",
             "telegram.forward_message",
+            # TZ-aurora, этап 5: an account sees the reactions of a group too.
+            "telegram.reaction_received",
+            "telegram.wait_reaction",
         ):
             self.assertEqual(_latest(type_).credential_type, TELEGRAM_CREDENTIAL, type_)
         for type_ in (
             "telegram.ask_buttons",
             "telegram.button_pressed",
-            "telegram.reaction_received",
-            "telegram.wait_reaction",
         ):
             self.assertEqual(_latest(type_).credential_type, TELEGRAM_BOT_CREDENTIAL, type_)
 
@@ -298,7 +299,7 @@ class TelegramLoginTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_account_is_not_created_by_the_form(self) -> None:
         service = CredentialService(
-            MagicMock(), MagicMock(), default_credential_types(), MagicMock(), *[MagicMock()] * 7
+            MagicMock(), MagicMock(), default_credential_types(), MagicMock(), *[MagicMock()] * 8
         )
         with self.assertRaises(ValidationFailedError):
             await service.create(self.user, TELEGRAM_USER_CREDENTIAL, "x", {})

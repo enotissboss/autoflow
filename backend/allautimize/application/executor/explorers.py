@@ -2,7 +2,8 @@
 
 The explorers have fixed addresses (``EXPLORERS__*`` settings), so their clients are plain
 HTTP clients, not the SSRF-safe one of «HTTP-запрос». A key is a credential of the owner of
-the automation (``tronscan`` / ``etherscan``); Bitcoin needs none. Every request waits for a
+the automation (``tronscan`` / ``etherscan`` / ``tonapi``); Bitcoin needs none, TON works
+without one at the public limit. Every request waits for a
 slot of the rate limit of its key (Bitcoin — of the whole service), shared by all executor
 instances.
 """
@@ -15,10 +16,12 @@ from uuid import UUID
 from allautimize.application.blocks.base import ChainExplorer, FatalError, RetryableError
 from allautimize.application.blocks.credential_kinds import (
     ETHERSCAN_CREDENTIAL,
+    TONAPI_CREDENTIAL,
     TRONSCAN_CREDENTIAL,
 )
 from allautimize.application.clients.blockchain_info import BlockchainInfoClient
 from allautimize.application.clients.etherscan import EtherscanClient
+from allautimize.application.clients.tonapi import TonApiClient
 from allautimize.application.clients.tronscan import TronscanClient
 from allautimize.application.models.app.crypto import AssetSpec, Network, Transfer, TxInfo
 from allautimize.application.models.db.waits import Wait
@@ -70,7 +73,11 @@ class ExplorerClients:
     """Clients of the explorers of the process, for the context of a run."""
 
     def __init__(
-        self, tronscan: TronscanClient, etherscan: EtherscanClient, bitcoin: BlockchainInfoClient
+        self,
+        tronscan: TronscanClient,
+        etherscan: EtherscanClient,
+        bitcoin: BlockchainInfoClient,
+        ton: TonApiClient,
     ) -> None:
         """Init.
 
@@ -78,10 +85,12 @@ class ExplorerClients:
             tronscan: TRON.
             etherscan: Ethereum.
             bitcoin: Bitcoin.
+            ton: TON.
         """
         self.tronscan = tronscan
         self.etherscan = etherscan
         self.bitcoin = bitcoin
+        self.ton = ton
 
 
 class BoundExplorer:
@@ -162,6 +171,19 @@ async def explorer_of(
     if network == Network.BITCOIN:
         return BoundExplorer(
             explorers.bitcoin, "", limiter, "explorer:bitcoin", limits.BITCOIN_PER_SECOND
+        )
+    if network == Network.TON:
+        if credential_id is None:  # the public limit of TonAPI, shared by the whole service
+            return BoundExplorer(
+                explorers.ton, "", limiter, "explorer:ton", limits.TONAPI_PER_SECOND
+            )
+        data = await secrets.data(credential_id, owner_id, TONAPI_CREDENTIAL)
+        return BoundExplorer(
+            explorers.ton,
+            str(data["api_key"]),
+            limiter,
+            f"explorer:{TONAPI_CREDENTIAL}:{credential_id}",
+            limits.TONAPI_PER_SECOND,
         )
     client: ExplorerClient
     if network == Network.TRON:

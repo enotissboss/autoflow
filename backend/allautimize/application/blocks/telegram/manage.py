@@ -22,6 +22,7 @@ from allautimize.application.blocks.telegram.base import (
     to_field,
 )
 from allautimize.application.blocks.telegram.send_message import MAX_TEXT_LENGTH
+from allautimize.application.blocks.values import ListValue, list_template_field
 
 __all__ = [
     "EditMessage",
@@ -130,8 +131,17 @@ class DeleteMessage(TelegramActionBlock[DeleteMessageSettings, MessageOutput]):
 
 
 class SetReactionSettings(_MessageSettings):
-    """Settings of ``telegram.set_reaction``."""
+    """Settings of ``telegram.set_reaction``: one message, or several (optional: version 1)."""
 
+    message_id: str = template_field(
+        "Какое сообщение", default="", examples=["{{ n3.message_id }}"]
+    )
+    message_ids: ListValue = list_template_field(
+        "Или несколько сообщений",
+        default_factory=list,
+        examples=["{{ n3.message_ids }}"],
+        description="Список ID — реакция на каждое; пустой список — ничего не делать",
+    )
     emoji: str = Field(
         default="👍", max_length=8, title="Реакция (пусто — убрать)", examples=["👀", "✅"]
     )
@@ -142,6 +152,7 @@ class SetReaction(TelegramActionBlock[SetReactionSettings, MessageOutput]):
 
     type: ClassVar[str] = "telegram.set_reaction"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"message_ids"})
     title: ClassVar[str] = "Поставить реакцию в Telegram"
     description: ClassVar[str] = "Бот ставит эмодзи на сообщение: «увидел», «сделано»."
     Settings = SetReactionSettings
@@ -150,9 +161,26 @@ class SetReaction(TelegramActionBlock[SetReactionSettings, MessageOutput]):
     async def call(
         self, bot: TelegramClient, settings: SetReactionSettings, ctx: ExecutionContext
     ) -> BlockResult[MessageOutput]:
-        """React to the message."""
+        """React to the message, or to each of the list.
+
+        A message of the list that cannot get the reaction (deleted, no right) is skipped: the
+        others still get theirs.
+
+        Raises:
+            FatalError: Neither a message nor a list; Telegram rejected the only message.
+        """
+        chat = chat_of(settings.chat_id)
+        emoji = settings.emoji.strip()
+        if not str(settings.message_id).strip():
+            ids = [message_id_of(str(i)) for i in settings.message_ids]
+            for message_id in ids:
+                try:
+                    await bot.set_reaction(chat, message_id, emoji)
+                except FatalError:
+                    continue
+            return BlockResult(MessageOutput(message_id=ids[0] if ids else 0))
         message_id = message_id_of(settings.message_id)
-        await bot.set_reaction(chat_of(settings.chat_id), message_id, settings.emoji.strip())
+        await bot.set_reaction(chat, message_id, emoji)
         return BlockResult(MessageOutput(message_id=message_id))
 
 

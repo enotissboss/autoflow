@@ -85,10 +85,12 @@ class DailySchedule(ScheduleTriggerBlock[DailyScheduleSettings, DailyScheduleOut
 
     type: ClassVar[str] = "schedule.daily"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"weekdays", "timezone"})
     title: ClassVar[str] = "По расписанию"
     description: ClassVar[str] = "Запускает автоматизацию каждый день в указанное время."
     Settings = DailyScheduleSettings
     Output = DailyScheduleOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"date", "scheduled_at", "time"})
 
     def next_fire_at(self, settings: DailyScheduleSettings, after: datetime) -> datetime:
         """First moment of the schedule strictly after ``after``.
@@ -182,12 +184,14 @@ class DailyScheduleV2(ScheduleTriggerBlock[DailyScheduleV2Settings, DailySchedul
 
     type: ClassVar[str] = "schedule.daily"
     version: ClassVar[int] = 2
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"weekdays", "timezone"})
     title: ClassVar[str] = "По расписанию"
     description: ClassVar[str] = (
         "Запускает автоматизацию каждый день (или в выбранные дни) в одно или несколько времён."
     )
     Settings = DailyScheduleV2Settings
     Output = DailyScheduleOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"date", "scheduled_at", "time"})
 
     def next_fire_at(self, settings: DailyScheduleV2Settings, after: datetime) -> datetime:
         """First moment of the schedule strictly after ``after`` (aware, in the zone)."""

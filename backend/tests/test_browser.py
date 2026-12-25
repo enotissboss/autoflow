@@ -141,6 +141,19 @@ class SettingsTest(unittest.TestCase):
         parsed = self.block.parse_settings({"steps": [{"kind": "open", "url": "{{ n1.text }}"}]})
         self.assertEqual(parsed.steps[0].url, "{{ n1.text }}")
 
+    def test_only_web_addresses(self) -> None:
+        # «{{» без шаблона и адрес, подставленный шаблоном при запуске, проверяются как обычные.
+        for url in (
+            "file:///proc/self/environ#{{",
+            "file:///etc/passwd",
+            "chrome://version",
+            "data:text/html,<b>x</b>",
+            "view-source:https://example.com",
+        ):
+            with self.subTest(url=url), self.assertRaises(FatalError) as caught:
+                self.block.parse_settings({"steps": [{"kind": "open", "url": url}]})
+            self.assertIn("http://", caught.exception.message)
+
     def test_limits(self) -> None:
         waits = [{"kind": "wait", "seconds": 200}, {"kind": "wait", "seconds": 101}]
         with self.assertRaises(FatalError):

@@ -106,6 +106,7 @@ class AskAi(Block[AskAiSettings, AskAiOutput]):
 
     type: ClassVar[str] = "ai.ask"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"model", "system", "photo_file_id"})
     category: ClassVar[BlockCategory] = BlockCategory.TRANSFORM
     title: ClassVar[str] = "Запрос к ИИ"
     description: ClassVar[str] = (
@@ -115,6 +116,7 @@ class AskAi(Block[AskAiSettings, AskAiOutput]):
     timeout: ClassVar[float] = 120.0
     Settings = AskAiSettings
     Output = AskAiOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"model"})
 
     def schema_requirement(self, settings: dict[str, Any]) -> tuple[str, str] | None:
         """A photo is downloaded by a bot of the automation: the schema needs one.

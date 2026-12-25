@@ -43,6 +43,7 @@ __all__ = [
     "person_field",
     "author_of",
     "target_chat",
+    "chat_ref",
 ]
 
 
@@ -147,6 +148,12 @@ def author_of(payload: dict[str, Any]) -> int:
             "«Лично автору» работает, когда автоматизацию запустило сообщение или нажатие кнопки"
         )
     return user_id
+
+
+def chat_ref(value: str) -> int | str:
+    """A chat of the settings: a number — its ID, else ``@username`` or the exact title."""
+    text = str(value).strip()
+    return int(text) if _NUMERIC.match(text) else text
 
 
 async def target_chat(

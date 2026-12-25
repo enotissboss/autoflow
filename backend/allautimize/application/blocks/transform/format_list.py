@@ -72,6 +72,15 @@ class FormatList(Block[FormatListSettings, FormatListOutput]):
 
     type: ClassVar[str] = "transform.format_list"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "separator",
+            "header",
+            "footer",
+            "empty_text",
+            "max_lines",
+        }
+    )
     category: ClassVar[BlockCategory] = BlockCategory.TRANSFORM
     title: ClassVar[str] = "Текст по списку"
     description: ClassVar[str] = (

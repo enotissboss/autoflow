@@ -1,4 +1,7 @@
-"""History cleanup: finished runs older than ``EXECUTOR__HISTORY_DAYS`` are deleted once a day."""
+"""History cleanup once a day: finished runs older than ``EXECUTOR__HISTORY_DAYS`` are deleted,
+failed runs older than ``EXECUTOR__FAILED_DATA_DAYS`` keep only the summaries of their steps,
+stored keys whose time is out are forgotten.
+"""
 
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar
@@ -8,6 +11,7 @@ from dishka import AsyncContainer
 from allautimize.application.executor.workers.base import BaseWorker
 from allautimize.application.repositories.postgresql.executions import ExecutionRepository
 from allautimize.application.repositories.postgresql.transfer_claims import TransferClaimRepository
+from allautimize.application.repositories.postgresql.values import ValuesRepository
 from allautimize.application.repositories.redis.dedup import Dedup
 from allautimize.application.repositories.redis.locks import RedisLock
 from allautimize.core.logger import get_logger
@@ -45,10 +49,24 @@ class CleanupWorker(BaseWorker):
             today = f"cleanup:{datetime.now(UTC):%Y-%m-%d}"
             if not await (await request.get(Dedup)).first_time(today, 2 * 24 * 3600):
                 return
-            await self._delete(await request.get(ExecutionRepository))
+            executions = await request.get(ExecutionRepository)
+            await self._scrub_failed(executions)
+            await self._delete(executions)
             await self._forget_claims(await request.get(TransferClaimRepository))
+            await self._forget_values(await request.get(ValuesRepository))
         finally:
             await locks.release(self.LOCK, token)
+
+    async def _scrub_failed(self, executions: ExecutionRepository) -> None:
+        """Failed runs older than ``EXECUTOR__FAILED_DATA_DAYS`` keep only their summaries."""
+        before = datetime.now(UTC) - timedelta(days=settings.EXECUTOR.FAILED_DATA_DAYS)
+        scrubbed = 0
+        while True:
+            batch = await executions.scrub_failed_before(before, self.BATCH)
+            scrubbed += batch
+            if batch < self.BATCH:
+                break
+        logger.info("Data of old failed runs removed.", extra={"context": {"runs": scrubbed}})
 
     async def _delete(self, executions: ExecutionRepository) -> None:
         before = datetime.now(UTC) - timedelta(days=settings.EXECUTOR.HISTORY_DAYS)
@@ -59,6 +77,16 @@ class CleanupWorker(BaseWorker):
             if batch < self.BATCH:
                 break
         logger.info("Old runs deleted.", extra={"context": {"deleted": deleted}})
+
+    async def _forget_values(self, values: ValuesRepository) -> None:
+        """Keys of «Список», «Уже было?», «Запись» whose time is out (TZ-controls, этап 3)."""
+        deleted = 0
+        while True:
+            batch = await values.delete_expired(self.BATCH)
+            deleted += batch
+            if batch < self.BATCH:
+                break
+        logger.info("Expired stored values deleted.", extra={"context": {"deleted": deleted}})
 
     @staticmethod
     async def _forget_claims(claims: TransferClaimRepository) -> None:

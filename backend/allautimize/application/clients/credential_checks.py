@@ -19,11 +19,14 @@ from allautimize.application.blocks.credential_kinds import (
     BITRIX24_CREDENTIAL,
     EMAIL_CREDENTIAL,
     ETHERSCAN_CREDENTIAL,
+    JIRA_CREDENTIAL,
     METRIKA_CREDENTIAL,
     NOTION_CREDENTIAL,
+    TONAPI_CREDENTIAL,
     TRONSCAN_CREDENTIAL,
 )
 from allautimize.application.blocks.http.request import apply_key
+from allautimize.application.blocks.jira import api as jira
 from allautimize.application.blocks.metrika import api as metrika
 from allautimize.application.blocks.notion import api as notion
 from allautimize.application.clients.bot import TelegramBotClient
@@ -31,6 +34,7 @@ from allautimize.application.clients.google_auth import GoogleTokens
 from allautimize.application.clients.mail import MailBox, MailClient
 from allautimize.application.clients.safe_http import SafeHttp
 from allautimize.application.clients.telegram_user import AccountMe, TelegramLogin
+from allautimize.application.models.app.crypto import USDT_TON
 from allautimize.core.settings import settings
 
 __all__ = [
@@ -128,17 +132,26 @@ class CredentialChecker:
             details = await notion.whoami(self._safe, data)
             where = details.get("workspace") or details.get("name") or "Notion"
             return f"Подключено: {where}", details
+        if type_ == JIRA_CREDENTIAL:
+            details = await jira.whoami(self._safe, data)
+            return f"Подключено: {details['name'] or details['url']}", details
         if type_ == AMOCRM_CREDENTIAL:
             details = await amocrm.whoami(self._safe, data)
             return f"Подключено: {details.get('name') or details['account']}", details
-        if type_ == TRONSCAN_CREDENTIAL:
-            return await self._tronscan_info(str(data["api_key"])), {}
-        if type_ == ETHERSCAN_CREDENTIAL:
-            return await self._etherscan_info(str(data["api_key"])), {}
+        if type_ in (TRONSCAN_CREDENTIAL, TONAPI_CREDENTIAL, ETHERSCAN_CREDENTIAL):
+            return await self._explorer_info(type_, str(data["api_key"])), {}
         if type_ == METRIKA_CREDENTIAL:
             details = await metrika.whoami(self._safe, data)
             return f"Подключено: счётчик «{details.get('name') or data['counter_id']}»", details
         raise FatalError("Проверка этого типа подключения не поддерживается")
+
+    async def _explorer_info(self, type_: str, api_key: str) -> str:
+        """Check a key of a blockchain explorer (Tronscan, TonAPI, Etherscan)."""
+        if type_ == TRONSCAN_CREDENTIAL:
+            return await self._tronscan_info(api_key)
+        if type_ == TONAPI_CREDENTIAL:
+            return await self._tonapi_info(api_key)
+        return await self._etherscan_info(api_key)
 
     async def _tronscan_info(self, api_key: str) -> str:
         """A request of Tronscan that needs a key (the wallet of the USDT contract).
@@ -155,6 +168,23 @@ class CredentialChecker:
         if not response.is_success:
             raise RetryableError("Tronscan недоступен")
         return "Подключено: ключ Tronscan принят"
+
+    async def _tonapi_info(self, api_key: str) -> str:
+        """The account of the USDT jetton master in TonAPI with the key.
+
+        Raises:
+            FatalError: TonAPI does not accept the key.
+            RetryableError: TonAPI is unavailable.
+        """
+        url = f"{settings.EXPLORERS.TONAPI_URL.rstrip('/')}/accounts/{USDT_TON}"
+        response = await self._explorer_get(
+            url, "TonAPI", {}, {"Authorization": f"Bearer {api_key}"}
+        )
+        if response.status_code in (httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN):
+            raise FatalError("TonAPI не принял ключ: проверьте его в tonconsole.com → API keys")
+        if not response.is_success:
+            raise RetryableError("TonAPI недоступен")
+        return "Подключено: ключ TonAPI принят"
 
     async def _etherscan_info(self, api_key: str) -> str:
         """``balance`` of an address in Etherscan API v2: the key and its limit are fine.
@@ -243,6 +273,7 @@ class CredentialChecker:
             "notion": (NOTION_CREDENTIAL, notion.options),
             "amocrm": (AMOCRM_CREDENTIAL, amocrm.options),
             "metrika": (METRIKA_CREDENTIAL, metrika.options),
+            "jira": (JIRA_CREDENTIAL, jira.options),
         }
         service = services.get(kind.split(".")[0])
         if service is None or service[0] != type_:

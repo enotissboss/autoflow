@@ -34,6 +34,9 @@ SHOT_QUALITY = 70
 _POLL = 0.25
 #: float: Pause after a click: a new tab or a navigation has time to start, seconds.
 _AFTER_CLICK = 0.5
+#: frozenset[str]: Schemes a step may open: only these go through the checking proxy.
+_WEB_SCHEMES = frozenset({"http", "https"})
+_SCHEME_ERROR = "адрес должен начинаться с http:// или https://"
 
 
 class _StepFailed(Exception):
@@ -145,8 +148,15 @@ class _Scenario:
             self._shots.append(await self._screenshot(step.full_page))
 
     async def _open(self, url: str) -> None:
-        """Open an address in the current tab and wait until its document is loaded."""
-        host = urlsplit(url).hostname or ""
+        """Open an address in the current tab and wait until its document is loaded.
+
+        Only ``http``/``https``: ``file:``, ``chrome:``, ``data:``… do not go through the checking
+        proxy, so a scenario must never reach them (the block checks it too).
+        """
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        if parts.scheme.lower() not in _WEB_SCHEMES:
+            raise _StepFailed(_SCHEME_ERROR)
         try:
             response = await self.page.goto(url, wait_until="domcontentloaded")
         except PlaywrightTimeout as error:
@@ -159,6 +169,10 @@ class _Scenario:
             raise _StepFailed(f"сайт {host} не открылся ({_short(error)})") from error
         if response is not None and response.headers.get(DENIED_HEADER.lower()) == "denied":
             raise _StepFailed(self._proxy.denial(host) or BLOCKED)
+        # The page itself must not end up outside the web (204 keeps «about:blank» — that is fine).
+        landed = self.page.url
+        if landed != "about:blank" and urlsplit(landed).scheme.lower() not in _WEB_SCHEMES:
+            raise _StepFailed(_SCHEME_ERROR)
 
     async def _click(self, step: BrowserStep) -> None:
         """Press the visible element with the caption."""

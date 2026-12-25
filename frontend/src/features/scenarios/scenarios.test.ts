@@ -35,14 +35,56 @@ const block = (
 const catalog = buildCatalog([
   block(
     "telegram.message_received",
-    ["credential_id", "content", "only_text"],
+    ["credential_id", "content", "only_text", "albums"],
     {
       type: "object",
-      properties: { message: obj(["date", "text"]), text: { type: "string" }, photo: obj(["file_id"]) },
+      properties: {
+        message: obj(["date", "text"]),
+        text: { type: "string" },
+        photo: obj(["file_id"]),
+        has_photo: { type: "boolean" },
+        photos: { type: "array" },
+      },
     },
     "trigger",
   ),
   block("schedule.daily", ["times", "timezone"], obj(["date"]), "trigger"),
+  block("schedule.interval", ["every", "unit", "timezone"], obj(["date"]), "trigger"),
+  block(
+    "google_sheets.read_range",
+    ["credential_id", "spreadsheet", "range", "header_row"],
+    obj(["rows", "row_count"]),
+  ),
+  block(
+    "crypto.balance",
+    ["tronscan_credential_id", "etherscan_credential_id", "rows", "address_field", "asset", "asset_field"],
+    obj(["items", "count", "error_count"]),
+  ),
+  block("transform.filter_list", ["items", "field", "operator", "value", "value_field"], obj(["items", "count"])),
+  block("list.changes", ["items", "key_field", "watch_field", "first_run"], obj(["new", "new_count"])),
+  block("condition.number", ["value", "operator", "number", "number_to"], obj(["matched"])),
+  block("condition.boolean", ["value"], obj(["matched"])),
+  block(
+    "transform.format_list",
+    ["items", "template", "separator", "header", "footer", "empty_text"],
+    obj(["text", "count"]),
+  ),
+  block(
+    "telegram.ask_each",
+    ["credential_id", "items", "chat_id", "text", "buttons", "timeout_minutes"],
+    obj(["answers", "answered_count", "total"]),
+  ),
+  block(
+    "telegram.ask_buttons",
+    ["credential_id", "chat_id", "text", "buttons", "timeout_minutes", "remind_times", "remind_minutes"],
+    obj(["button"]),
+  ),
+  block(
+    "ai.read_photo",
+    ["credential_id", "photos", "instruction", "fields"],
+    obj(["field_1", "field_2", "field_3"]),
+  ),
+  block("data.math", ["a", "operation", "b"], obj(["result"])),
   block("ai.ask", ["credential_id", "model", "system", "prompt"], obj(["text"])),
   block(
     "telegram.send_message",
@@ -68,9 +110,19 @@ describe("готовые сценарии", () => {
       // Только поля из settings_schema блока.
       const known = Object.keys(catalog.get(n.data.blockType)!.settings_schema.properties as object);
       for (const k of Object.keys(n.data.settings)) expect(known).toContain(k);
-      // Шаблоны берут данные только у предыдущих блоков.
+      // Шаблоны берут данные только у предыдущих блоков; {{ item.… }} — элемент списка
+      // в блоках «… по списку», не узел (как в validateGraph и на бэкенде).
       const upstream = upstreamNodeIds(n.id, edges);
-      for (const r of templateRefs(n.data.settings)) expect(upstream).toContain(r.nodeId);
+      for (const r of templateRefs(n.data.settings))
+        if (/^n\d+$/.test(r.nodeId)) expect(upstream).toContain(r.nodeId);
+    }
+  });
+
+  it("ветки сложных сценариев — рядом, а не друг на друге", () => {
+    for (const s of SCENARIOS) {
+      const graph = s.build(catalog)!;
+      const places = graph.nodes.map((n) => `${n.ui.x}:${n.ui.y}`);
+      expect(new Set(places).size).toBe(places.length);
     }
   });
 

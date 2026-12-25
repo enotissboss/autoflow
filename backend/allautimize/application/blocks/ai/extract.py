@@ -105,6 +105,7 @@ class AiExtract(Block[AiExtractSettings, AiExtractOutput]):
 
     type: ClassVar[str] = "ai.extract"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"model"})
     category: ClassVar[BlockCategory] = BlockCategory.TRANSFORM
     title: ClassVar[str] = "ИИ: достать данные"
     description: ClassVar[str] = (

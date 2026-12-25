@@ -86,6 +86,7 @@ class AiClassify(Block[AiClassifySettings, AiClassifyOutput]):
 
     type: ClassVar[str] = "ai.classify"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"model", "hint"})
     category: ClassVar[BlockCategory] = BlockCategory.TRANSFORM
     title: ClassVar[str] = "ИИ: выбрать вариант"
     description: ClassVar[str] = (
@@ -99,6 +100,7 @@ class AiClassify(Block[AiClassifySettings, AiClassifyOutput]):
     )
     Settings = AiClassifySettings
     Output = AiClassifyOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"choice"})
 
     async def run(
         self, settings: AiClassifySettings, ctx: ExecutionContext

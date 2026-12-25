@@ -25,6 +25,14 @@ const blocks = [
   def("ai.ask", "transform", "Запрос к ИИ", "openrouter"),
 ];
 
+/** Семейство «Telegram» с тремя действиями и вариантом «по списку». */
+const telegram = [
+  def("telegram.send_message", "action", "Отправить сообщение в Telegram", "telegram_bot"),
+  def("telegram.send_each", "action", "Сообщения по списку", "telegram_bot"),
+  def("telegram.send_photo", "action", "Отправить фото в Telegram", "telegram_bot"),
+  def("telegram.forward_message", "action", "Переслать сообщение в Telegram", "telegram_bot"),
+];
+
 const group = (name: RegExp) => screen.getByRole("button", { name });
 
 describe("палитра", () => {
@@ -37,8 +45,8 @@ describe("палитра", () => {
     expect(group(/Запуск · 1/)).toHaveAttribute("aria-expanded", "true");
     expect(group(/Telegram · 1/)).toHaveAttribute("aria-expanded", "false");
     expect(group(/Служебные · 1/)).toBeInTheDocument();
-    expect(screen.getByText("Сообщение в Telegram")).toBeInTheDocument();
-    expect(screen.queryByText("Сравнить текст")).not.toBeInTheDocument();
+    expect(screen.getByText("Событие в Telegram")).toBeInTheDocument();
+    expect(screen.queryByText("Условие")).not.toBeInTheDocument();
   });
 
   it("раскрытие запоминается; триггеров 10 — «Запуск» серый", () => {
@@ -47,7 +55,7 @@ describe("палитра", () => {
     );
     expect(screen.getByText("Триггеров уже 10 — больше нельзя")).toBeInTheDocument();
     fireEvent.click(group(/Условия · 1/));
-    expect(screen.getByText("Сравнить текст")).toBeInTheDocument();
+    expect(screen.getByText("Условие")).toBeInTheDocument();
     unmount();
     renderWithProviders(<Palette blocks={blocks} hasTrigger onAdd={vi.fn()} />);
     expect(group(/Условия · 1/)).toHaveAttribute("aria-expanded", "true");
@@ -56,21 +64,58 @@ describe("палитра", () => {
   it("поиск раскрывает найденное по синонимам и прячет пустые группы", () => {
     renderWithProviders(<Palette blocks={blocks} hasTrigger={false} onAdd={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Найти блок"), { target: { value: "если" } });
-    expect(screen.getByText("Сравнить текст")).toBeInTheDocument();
+    expect(screen.getByText("Условие")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Telegram ·/ })).not.toBeInTheDocument();
     // Старый «Текст содержит» в палитре не показывается.
     expect(screen.queryByText("Текст содержит")).not.toBeInTheDocument();
+  });
+
+  it("у блока с неочевидным названием — «i» и описание всплывающим полем", async () => {
+    const pdf = def("file.read_pdf", "action", "Прочитать PDF");
+    const run = def("flow.run_for_each", "action", "Запустить для каждого");
+    const stop = def("flow.stop", "action", "Завершить");
+    renderWithProviders(<Palette blocks={[pdf, run, stop]} hasTrigger onAdd={vi.fn()} />);
+    fireEvent.click(group(/Служебные · 2/));
+    const item = screen.getByRole("button", { name: /Запустить для каждого/ });
+    // Описание — во всплывающем поле, а не в подсказке браузера; у понятного «Завершить» — как раньше.
+    expect(item).not.toHaveAttribute("title");
+    expect(item).toHaveAttribute("aria-description", "Описание: Запустить для каждого");
+    expect(item.querySelector(".aa-palette-item__hint")).not.toBeNull();
+    expect(screen.getByRole("button", { name: /Завершить/ })).toHaveAttribute("title", "Описание: Завершить");
+    fireEvent.mouseEnter(item);
+    expect(await screen.findByText("Описание: Запустить для каждого")).toBeInTheDocument();
   });
 
   it("клик добавляет блок; только название, описание — подсказкой; ключ у блоков с подключением", () => {
     const onAdd = vi.fn();
     renderWithProviders(<Palette blocks={blocks} hasTrigger={false} empty onAdd={onAdd} />);
     expect(screen.getByTitle("Нужен бот")).toBeInTheDocument();
-    expect(screen.queryByText("Описание: Сообщение в Telegram")).not.toBeInTheDocument();
-    expect(screen.getByTitle("Описание: Сообщение в Telegram")).toBeInTheDocument();
-    fireEvent.click(screen.getByText("Сообщение в Telegram"));
+    // У семейства из одного действия клик сразу добавляет блок, подсказка — описание семейства.
+    expect(screen.getByTitle(/Запускает схему, когда в чате пишут/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Событие в Telegram"));
     expect(onAdd).toHaveBeenCalledWith(blocks[0]);
     expect(screen.queryByText("Недавние")).not.toBeInTheDocument();
+  });
+
+  it("семейство — один пункт: клик раскрывает действия, «по списку» не отдельное действие", () => {
+    const onAdd = vi.fn();
+    renderWithProviders(<Palette blocks={telegram} hasTrigger onAdd={onAdd} />);
+    fireEvent.click(group(/Telegram · 1/));
+    const family = screen.getByRole("button", { name: /^Telegram\s*🔑/ });
+    expect(family).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(family);
+    expect(screen.getByText("Отправить фото")).toBeInTheDocument();
+    expect(screen.queryByText("Сообщения по списку")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText("Переслать сообщение"));
+    expect(onAdd).toHaveBeenCalledWith(telegram[3]);
+  });
+
+  it("поиск находит действие внутри семейства", () => {
+    renderWithProviders(<Palette blocks={telegram} hasTrigger onAdd={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Найти блок"), { target: { value: "переслать" } });
+    expect(screen.getByRole("button", { name: /^Telegram\s*🔑/ })).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Переслать сообщение")).toBeInTheDocument();
+    expect(screen.queryByText("Отправить фото")).not.toBeInTheDocument();
   });
 
   it("заметка — в «Служебных»", () => {

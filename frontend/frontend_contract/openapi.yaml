@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AutoFlow API
-  version: 0.20.0
+  version: 0.20.1
   description: |
     Контракт API между frontend и backend (v0.4).
 
@@ -1585,13 +1585,14 @@ paths:
       operationId: deleteCredential
       summary: Удалить подключение
       description: |
-        Если подключение используется в схеме автоматизации (в черновике или в работающей версии) — 409,
-        то же число, что `used_in_automations`. Требует подтверждения в UI.
+        Подключение удаляется, ссылки на него очищаются в черновиках автоматизаций.
+        Затронутые автоматизации выключаются; опубликованные версии сохраняются для истории.
+        Для повторного запуска нужно выбрать другое подключение и опубликовать схему.
+        Требует подтверждения в UI.
       responses:
         "204": { description: Удалено }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
 
   /api/v1/credentials/{credential_id}/transfer:
     parameters:

@@ -57,10 +57,12 @@ class Calculate(DataBlock[CalculateSettings, CalculateOutput]):
 
     type: ClassVar[str] = "data.math"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"digits"})
     title: ClassVar[str] = "Посчитать"
     description: ClassVar[str] = "Считает два числа: + − × ÷, остаток, процент. С округлением."
     Settings = CalculateSettings
     Output = CalculateOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"text"})
 
     async def run(
         self, settings: CalculateSettings, ctx: ExecutionContext
@@ -121,6 +123,7 @@ class RandomValue(DataBlock[RandomSettings, RandomOutput]):
     description: ClassVar[str] = "Случайное целое число в пределах или один вариант из списка."
     Settings = RandomSettings
     Output = RandomOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"value"})
 
     async def run(
         self, settings: RandomSettings, ctx: ExecutionContext

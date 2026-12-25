@@ -55,6 +55,7 @@ class AppendRow(GoogleSheetsBlock[AppendRowSettings, AppendRowOutput]):
     description: ClassVar[str] = "Дописывает строку в конец таблицы на листе: значения по ячейкам."
     Settings = AppendRowSettings
     Output = AppendRowOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"updated_range"})
 
     async def call(
         self, sheets: SheetsClient, settings: AppendRowSettings

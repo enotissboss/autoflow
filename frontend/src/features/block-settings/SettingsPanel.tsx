@@ -20,9 +20,13 @@ import { useEditorSettings } from "../flow-editor/editorSettings";
 import { blockDocsPath } from "../../site/blockDocs";
 import { DELETE_BLOCK_SKIP_KEY } from "../../components/skipConfirm";
 import type { BlockFlowNode } from "../flow-editor/graphConvert";
+import { MULTI_CONDITION, addConditionSettings } from "../flow-editor/families";
 import { nodeLabel } from "../flow-editor/selection";
 import { describeTemplateFor, templateOptions, type RunOutputs } from "../flow-editor/templates";
+import { ActionPicker } from "./ActionPicker";
 import { BlockSettingsForm } from "./BlockSettingsForm";
+import { JqlPreview } from "./JqlPreview";
+import { isJiraBuilder } from "./jql";
 import { SheetAccessCheck } from "./SheetAccessCheck";
 import { nodeErrorsToSchema } from "./errorSchema";
 import { blockOf, portsOf, type BlockCatalog } from "../flow-editor/blockCatalog";
@@ -34,6 +38,8 @@ type Props = {
   nodeErrors: Record<string, FieldError[]>;
   edgeErrors: Record<string, string[]>;
   onSettingsChange: (nodeId: string, settings: Record<string, unknown>) => void;
+  /** «Что сделать» блока-семейства: другой блок того же семейства. */
+  onBlockChange?: (nodeId: string, def: BlockDefinition, settings?: Record<string, unknown>) => void;
   onDeleteNode: (nodeId: string) => void;
   onDeleteEdge: (edgeId: string) => void;
   onDuplicateNode: () => void;
@@ -60,6 +66,7 @@ export function SettingsPanel({
   nodeErrors,
   edgeErrors,
   onSettingsChange,
+  onBlockChange,
   onDeleteNode,
   onDeleteEdge,
   onDuplicateNode,
@@ -99,6 +106,9 @@ export function SettingsPanel({
   );
 
   const label = (id: string) => nodeLabel(id, nodes, blocks);
+  // «+ Добавить ещё условие»: одно условие становится «Несколькими условиями» с этой проверкой.
+  const multi = blocks.get(MULTI_CONDITION);
+  const moreConditions = node && multi ? addConditionSettings(node.data.blockType, node.data.settings) : null;
 
   if (edge) {
     const sourceNode = nodes.find((n) => n.id === edge.source);
@@ -209,9 +219,18 @@ export function SettingsPanel({
         </Alert>
       ))}
       <Divider />
+      {def && onBlockChange && (
+        <ActionPicker
+          type={def.type}
+          blocks={blocks}
+          readonly={readonly}
+          onChange={(d) => onBlockChange(node.id, d)}
+        />
+      )}
       {def ? (
         <BlockSettingsForm
-          key={node.id}
+          // Другое действие — другая форма: раскрытые редкие поля не переносятся.
+          key={`${node.id}:${def.type}`}
           block={def}
           settings={node.data.settings}
           onChange={(s) => onSettingsChange(node.id, s)}
@@ -223,6 +242,23 @@ export function SettingsPanel({
           readonly={readonly}
         />
       ) : null}
+      {def && isJiraBuilder(def.type, def.version) && node.data.settings.mode !== "jql" && (
+        <JqlPreview
+          settings={node.data.settings}
+          readonly={readonly}
+          onEdit={(s) => onSettingsChange(node.id, s)}
+        />
+      )}
+      {moreConditions && multi && onBlockChange && !readonly && (
+        <Button
+          variant="light"
+          size="xs"
+          className="aa-add-param"
+          onClick={() => onBlockChange(node.id, multi, moreConditions)}
+        >
+          + Добавить ещё условие
+        </Button>
+      )}
       {def && def.credential_type === "google_service_account" && hasField(def, "spreadsheet") && (
         <SheetAccessCheck
           credentialId={node.data.settings.credential_id}

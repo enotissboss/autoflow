@@ -19,7 +19,7 @@ from allautimize.application.models.app.openrouter import (
 )
 from allautimize.core.settings import settings
 
-__all__ = ["OpenRouterClient", "INFO_TIMEOUT"]
+__all__ = ["OpenRouterClient", "INFO_TIMEOUT", "data_url"]
 
 #: float: Timeout of the requests about a key and models, seconds.
 INFO_TIMEOUT = 15.0
@@ -39,7 +39,12 @@ class OpenRouterClient:
         self._http = http
 
     async def complete(
-        self, api_key: str, model: str, system: str, prompt: str, image: bytes | None = None
+        self,
+        api_key: str,
+        model: str,
+        system: str,
+        prompt: str,
+        image: bytes | list[bytes] | None = None,
     ) -> AiReply:
         """Ask a model.
 
@@ -48,18 +53,17 @@ class OpenRouterClient:
             model: Model id of OpenRouter.
             system: System instruction (empty — none).
             prompt: Request of the user.
-            image: JPEG photo to look at, or ``None``.
+            image: Photo (JPEG, PNG, WebP) or photos to look at, or ``None``.
 
         Raises:
             FatalError: The key or the request is rejected, no money.
             RetryableError: OpenRouter or the model is unavailable or asks to wait.
         """
         content: str | list[dict[str, Any]] = prompt
-        if image is not None:
-            data_url = f"data:image/jpeg;base64,{base64.b64encode(image).decode()}"
-            content = [
-                {"type": "text", "text": prompt},
-                {"type": "image_url", "image_url": {"url": data_url}},
+        images = [image] if isinstance(image, bytes) else list(image or [])
+        if images:
+            content = [{"type": "text", "text": prompt}] + [
+                {"type": "image_url", "image_url": {"url": data_url(data)}} for data in images
             ]
         messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         if system.strip():
@@ -275,6 +279,19 @@ class OpenRouterClient:
                 "На счёте OpenRouter закончились средства: пополните баланс (Credits)"
             )
         return FatalError(f"ИИ отклонил запрос: {message}")
+
+
+def data_url(image: bytes) -> str:
+    """``data:`` URL of a photo: its type by the first bytes (Telegram photos are JPEG, a picture
+    sent as a file may be PNG or WebP).
+    """
+    if image.startswith(b"\x89PNG"):
+        mime = "image/png"
+    elif image[:4] == b"RIFF" and image[8:12] == b"WEBP":
+        mime = "image/webp"
+    else:
+        mime = "image/jpeg"
+    return f"data:{mime};base64,{base64.b64encode(image).decode()}"
 
 
 def _number(value: Any) -> float | None:

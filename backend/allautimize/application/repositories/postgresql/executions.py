@@ -3,6 +3,8 @@
 from datetime import datetime
 from uuid import UUID
 
+import asyncpg
+
 from allautimize.application.models.db.executions import (
     CreateExecutionCommand,
     Execution,
@@ -35,6 +37,25 @@ _SUMMARY_COLUMNS = """
 _STEP_COLUMNS = """
     s.execution_id, s.node_id, s.block_type, s.status, s.port, s.input, s.output,
     s.error, s.attempts, s.started_at, s.duration_ms
+"""
+
+#: str: The trigger payload of runs becomes the summary of their trigger step (it runs before
+#: :data:`_SCRUB_STEPS`, while the steps still have their summaries).
+_SCRUB_TRIGGER = """
+    UPDATE executions AS e
+    SET trigger_payload = COALESCE(
+        (SELECT s.summary -> 'output' FROM execution_steps s
+         WHERE s.execution_id = e.id AND s.summary ->> 'trigger' = 'true'
+         LIMIT 1),
+        '{}'::jsonb
+    )
+    WHERE e.id = ANY($1::uuid[])
+"""
+#: str: Inputs and outputs of the steps of runs become their summaries.
+_SCRUB_STEPS = """
+    UPDATE execution_steps
+    SET input = summary -> 'input', output = summary -> 'output', summary = NULL
+    WHERE execution_id = ANY($1::uuid[])
 """
 
 #: tuple[str, ...]: Final statuses: a finished run is not changed any more.
@@ -119,6 +140,12 @@ class ExecutionRepository(BaseRepository):
     ) -> Execution:
         """Finish a run: final status, end time and duration.
 
+        Data of a run live only while it goes on: in the same transaction the inputs and
+        outputs of the steps and the trigger payload of a successful working run are replaced
+        with their summaries (``execution_steps.summary``). A failed working run keeps its data
+        for ``EXECUTOR__FAILED_DATA_DAYS`` (:meth:`scrub_failed_before`); a test run keeps
+        everything.
+
         Args:
             execution_id: Run.
             status: ``success`` or ``failed``.
@@ -139,11 +166,19 @@ class ExecutionRepository(BaseRepository):
             WHERE e.id = $1 AND e.status NOT IN ('success', 'failed')
             RETURNING {_EXECUTION_COLUMNS}
         """
-        async with self.session_factory() as conn:
+        async with self.session_factory() as conn, conn.transaction():
             row = await conn.fetchrow(query, execution_id, status, error)
-        if row is None:
-            raise EmptyResult
+            if row is None:
+                raise EmptyResult
+            if not row["is_test"] and status != ExecutionStatus.FAILED:
+                await self._scrub(conn, [execution_id])
         return Execution.model_validate(dict(row))
+
+    @staticmethod
+    async def _scrub(conn: asyncpg.Connection, execution_ids: list[UUID]) -> None:
+        """Replace the data of finished runs with their summaries (in the caller's transaction)."""
+        await conn.execute(_SCRUB_TRIGGER, execution_ids)
+        await conn.execute(_SCRUB_STEPS, execution_ids)
 
     @handle_exception
     async def save_step(self, cmd: SaveStepCommand) -> ExecutionStep:
@@ -155,14 +190,15 @@ class ExecutionRepository(BaseRepository):
         query = f"""
             INSERT INTO execution_steps AS s
                 (execution_id, node_id, block_type, status, port, input, output,
-                 error, attempts, started_at, duration_ms)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                 error, attempts, started_at, duration_ms, summary)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             ON CONFLICT (execution_id, node_id) DO UPDATE
             SET block_type = EXCLUDED.block_type,
                 status = EXCLUDED.status,
                 port = EXCLUDED.port,
                 input = EXCLUDED.input,
                 output = EXCLUDED.output,
+                summary = EXCLUDED.summary,
                 error = EXCLUDED.error,
                 attempts = EXCLUDED.attempts,
                 started_at = EXCLUDED.started_at,
@@ -183,6 +219,7 @@ class ExecutionRepository(BaseRepository):
                 cmd.attempts,
                 cmd.started_at,
                 cmd.duration_ms,
+                cmd.summary,
             )
         return ExecutionStep.model_validate(dict(row))
 
@@ -369,6 +406,30 @@ class ExecutionRepository(BaseRepository):
         async with self.session_factory() as conn:
             result: str = await conn.execute(query, before, limit)
         return int(result.split()[-1])
+
+    @handle_exception
+    async def scrub_failed_before(self, before: datetime, limit: int) -> int:
+        """Replace the data of failed working runs finished before a moment with their summaries.
+
+        A failed run keeps its data for a while to look into the failure (:meth:`finish`);
+        test runs and runs saved before the summaries (no ``summary``) are not touched.
+
+        Returns:
+            How many runs were cleaned (at most ``limit``).
+        """
+        query = """
+            SELECT e.id FROM executions e
+            WHERE e.status = 'failed' AND NOT e.is_test AND e.finished_at < $1
+              AND EXISTS (SELECT 1 FROM execution_steps s
+                          WHERE s.execution_id = e.id AND s.summary IS NOT NULL)
+            LIMIT $2
+            FOR UPDATE OF e SKIP LOCKED
+        """
+        async with self.session_factory() as conn, conn.transaction():
+            ids = [row["id"] for row in await conn.fetch(query, before, limit)]
+            if ids:
+                await self._scrub(conn, ids)
+        return len(ids)
 
     @handle_exception
     async def last_for_automations(self, automation_ids: list[UUID]) -> dict[UUID, LastExecution]:

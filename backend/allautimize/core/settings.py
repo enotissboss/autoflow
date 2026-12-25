@@ -243,6 +243,9 @@ class Executor(_Settings):
     SCHEDULE_CATCHUP: PositiveInt = 3600
     #: PositiveInt: How many days finished runs are kept in the history.
     HISTORY_DAYS: PositiveInt = 30
+    #: PositiveInt: How many days a failed working run keeps the data of its steps (to look into
+    #: the failure); then only the summary stays, as for a successful run.
+    FAILED_DATA_DAYS: PositiveInt = 7
     #: PositiveInt: Runs of one user executed at once; more wait in the queue (stage 13).
     USER_MAX_RUNNING: PositiveInt = 5
     #: PositiveInt: Runs one user's triggers may start per minute; more fail (stage 13).
@@ -285,6 +288,12 @@ class Explorers(_Settings):
     BLOCKCHAIN_INFO_URL: str = "https://blockchain.info"
     #: str: mempool.space (Bitcoin): the reserve when blockchain.info refuses.
     MEMPOOL_URL: str = "https://mempool.space/api"
+    #: str: TonAPI v2 (TON), with a key of the user or at its public limit (TZ-controls, этап 7).
+    TONAPI_URL: str = "https://tonapi.io/v2"
+    #: str: CoinGecko API: rates of coins to USD («Курс криптовалюты»), without a key.
+    COINGECKO_URL: str = "https://api.coingecko.com/api/v3"
+    #: str: Pages of addresses of Oklink: the mark «Sanction» («Санкции по кошельку»).
+    OKLINK_URL: str = "https://www.oklink.com/ru"
     #: PositiveInt: Timeout of one request, seconds.
     TIMEOUT: PositiveInt = 20
     #: PositiveInt: Requests a second per Tronscan key (shared by all executor instances).
@@ -293,6 +302,8 @@ class Explorers(_Settings):
     ETHERSCAN_PER_SECOND: PositiveInt = 4
     #: PositiveInt: Requests a second to the Bitcoin explorers from the whole service (no keys).
     BITCOIN_PER_SECOND: PositiveInt = 1
+    #: PositiveInt: Requests a second per TonAPI key, and without a key — from the whole service.
+    TONAPI_PER_SECOND: PositiveInt = 1
     #: PositiveInt: Pages of transfers read for one address and period at most.
     MAX_PAGES: PositiveInt = 10
 

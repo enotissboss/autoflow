@@ -3,9 +3,11 @@ import {
   Autocomplete,
   Button,
   Group,
+  MultiSelect,
   Popover,
   Select,
   Stack,
+  TagsInput,
   Text,
   TextInput,
   type ComboboxItem,
@@ -41,6 +43,8 @@ export type SettingsFormContext = {
   automationId?: string;
   /** Поменять сразу несколько настроек (полю чатов: chat_ids и exclude_chat_ids вместе). */
   patchSettings?: (patch: Record<string, unknown>) => void;
+  /** Убрать редкое поле (x-advanced) обратно за «+ Добавить параметр». */
+  removeAdvanced?: (name: string) => void;
 };
 
 /**
@@ -337,5 +341,57 @@ export function ServiceOptionsWidget(props: WidgetProps) {
       aria-label={props.label}
       error={props.rawErrors?.length ? true : undefined}
     />
+  );
+}
+
+/**
+ * Несколько значений из списка сервиса (`x-options` у поля-списка): статусы, типы, приоритеты Jira.
+ * Нет подключения или сервис не ответил — значения вписываются вручную (Enter после каждого).
+ */
+export function ServiceMultiWidget(props: WidgetProps) {
+  const ctx = props.formContext as SettingsFormContext;
+  const spec = (props.schema as Record<string, unknown>)["x-options"] as { kind: string; parent?: string };
+  const credentialId = typeof ctx.formData.credential_id === "string" ? ctx.formData.credential_id : null;
+  const parent = spec.parent ? String(ctx.formData[spec.parent] ?? "") : "";
+  const options = useCredentialOptions(credentialId, spec.kind, parent);
+  const value = Array.isArray(props.value) ? (props.value as unknown[]).map(String) : [];
+  const data = (options.data?.options ?? []).map((o) => ({ value: o.value, label: o.label }));
+  for (const v of value) if (!data.some((d) => d.value === v)) data.push({ value: v, label: v });
+  const disabled = props.disabled || props.readonly;
+  const loaded = !!credentialId && !options.isPending && (options.data?.options ?? []).length > 0;
+  const hint = !credentialId
+    ? "Сначала выберите подключение — появится список"
+    : options.isPending
+      ? null
+      : (options.data?.error ?? (loaded ? null : "Список пуст — впишите значения вручную"));
+  const common = {
+    id: props.id,
+    value,
+    onChange: (v: string[]) => props.onChange(v),
+    disabled,
+    "aria-label": props.label,
+    error: props.rawErrors?.length ? true : undefined,
+    clearable: true,
+  };
+  return (
+    <Stack gap={4}>
+      {loaded ? (
+        <MultiSelect
+          {...common}
+          data={data}
+          searchable
+          placeholder={value.length ? undefined : "Любой — выберите"}
+          nothingFoundMessage="Ничего не найдено"
+          comboboxProps={{ withinPortal: true }}
+        />
+      ) : (
+        <TagsInput {...common} placeholder={options.isPending ? "Загрузка…" : "Впишите и нажмите Enter"} />
+      )}
+      {hint && (
+        <Text size="xs" c="dimmed">
+          {hint}
+        </Text>
+      )}
+    </Stack>
   );
 }

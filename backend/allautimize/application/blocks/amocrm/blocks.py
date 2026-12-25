@@ -76,11 +76,21 @@ class AmoCreateLead(ServiceBlock[CreateLeadSettings, LeadOutput]):
 
     type: ClassVar[str] = "amocrm.create_lead"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset(
+        {
+            "price",
+            "contact_name",
+            "phone",
+            "email",
+            "note",
+        }
+    )
     title: ClassVar[str] = "amoCRM: создать сделку"
     description: ClassVar[str] = "Создаёт сделку в нужной воронке и этапе вместе с контактом."
     credential_type: ClassVar[str | None] = AMOCRM_CREDENTIAL
     Settings = CreateLeadSettings
     Output = LeadOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: CreateLeadSettings
@@ -217,6 +227,7 @@ class AmoUpdateLeadStatus(ServiceBlock[StatusSettings, LeadOutput]):
     credential_type: ClassVar[str | None] = AMOCRM_CREDENTIAL
     Settings = StatusSettings
     Output = LeadOutput
+    history_fields: ClassVar[frozenset[str]] = frozenset({"url"})
 
     async def call(
         self, http: HttpClient, data: dict[str, Any], settings: StatusSettings
@@ -302,6 +313,7 @@ class AmoCreateTask(ServiceBlock[TaskSettings, TaskOutput]):
 
     type: ClassVar[str] = "amocrm.create_task"
     version: ClassVar[int] = 1
+    advanced_fields: ClassVar[frozenset[str]] = frozenset({"hours", "responsible_id"})
     title: ClassVar[str] = "amoCRM: создать задачу"
     description: ClassVar[str] = "Ставит задачу по сделке или контакту со сроком."
     credential_type: ClassVar[str | None] = AMOCRM_CREDENTIAL
