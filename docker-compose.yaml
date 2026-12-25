@@ -1,0 +1,202 @@
+# AutoFlow — локальное окружение и запуск всех сервисов.
+#
+#   docker compose up -d                      — инфраструктура (Postgres, Redis, RabbitMQ) и миграции БД;
+#                                               API и executor запускаются из PyCharm
+#   docker compose --profile app up -d --build — всё в контейнерах: + API, executor, бот входа и сайт
+#                                               (http://localhost:${FRONTEND_PORT:-8080})
+#
+# COMPOSE_PROFILES=app в корневом .env включает профиль app по умолчанию: тогда всё поднимает
+# обычный `docker compose up -d` (после изменений в коде — с --build).
+#
+# Переменные инфраструктуры — в корневом .env (шаблон: .env.example).
+# Переменные приложения — в backend/.env (шаблон: backend/.env.example).
+
+name: allautomize
+
+# Логи контейнеров: до 5 файлов по 10 МБ на контейнер (приложение пишет логи только в stdout).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-app: &app
+  logging: *logging
+  build:
+    context: ./backend
+    dockerfile: app.Dockerfile
+  env_file: ./backend/.env
+  environment:
+    # Внутри docker-сети хосты — имена сервисов; учётные данные — из корневого .env,
+    # чтобы они не расходились с теми, с которыми поднята инфраструктура.
+    POSTGRES__HOST_EXTERNAL: postgres
+    POSTGRES__PORT_EXTERNAL: 5432
+    POSTGRES__USER: ${POSTGRES_USER}
+    POSTGRES__PASSWORD: ${POSTGRES_PASSWORD}
+    POSTGRES__DATABASE_EXTERNAL: ${POSTGRES_DB}
+    REDIS__HOST: redis
+    REDIS__PORT: 6379
+    REDIS__PASSWORD: ${REDIS_PASSWORD}
+    RABBITMQ__HOST: rabbitmq
+    RABBITMQ__PORT: 5672
+    RABBITMQ__USER: ${RABBITMQ_USER}
+    RABBITMQ__PASSWORD: ${RABBITMQ_PASSWORD}
+  restart: unless-stopped
+  profiles: ["app"]
+
+services:
+  postgres:
+    image: postgres:16
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7
+    logging: *logging
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    logging: *logging
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+    restart: unless-stopped
+
+  # Миграции yoyo (backend/migrations). Без профиля: схема создаётся и на `docker compose up -d`.
+  # Отработал и завершился; backend и executor стартуют только после успешных миграций.
+  # Откат последней миграции (--all — всех):
+  #   docker compose run --rm migrate sh -c 'yoyo rollback --batch --database \
+  #     "postgresql://$POSTGRES__USER:$POSTGRES__PASSWORD@postgres:5432/$POSTGRES__DATABASE_EXTERNAL"'
+  migrate:
+    <<: *app
+    profiles: []
+    restart: "no"
+    command: ["sh", "-c", "yoyo apply --batch --database \"postgresql://$${POSTGRES__USER}:$${POSTGRES__PASSWORD}@postgres:5432/$${POSTGRES__DATABASE_EXTERNAL}\""]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  backend:
+    <<: *app
+    command: ["uvicorn", "allautimize.main:create_app", "--factory",
+              "--host", "0.0.0.0", "--port", "5003",
+              "--log-config", "logging.yaml", "--proxy-headers",
+              "--forwarded-allow-ips", "${NGINX_IP:-172.30.0.10}"]
+    # Только localhost: снаружи API доступно через nginx (сайт). X-Forwarded-* принимаются только от nginx.
+    ports:
+      - "127.0.0.1:${API_PORT:-5003}:5003"
+    # Процесс жив (/live, без похода в Postgres/Redis/RabbitMQ; curl в образе нет — проверка на python).
+    # Полная проверка подключений — /api/v1/system/health, для мониторинга.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5003/api/v1/system/live', timeout=5)"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 15s
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  # Бот входа на сайт. Нужны AUTH_BOT__TOKEN и AUTH_BOT__USERNAME в backend/.env;
+  # без токена процесс завершается с понятной ошибкой и перезапускается не больше 3 раз.
+  authbot:
+    <<: *app
+    command: ["python", "-m", "allautimize.authbot"]
+    restart: on-failure:3
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      # Блокировка пользователя из бота выключает его автоматизации — сообщения executor.
+      rabbitmq: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  executor:
+    <<: *app
+    command: ["python", "-m", "allautimize.executor"]
+    stop_grace_period: 60s
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  # Chromium для блока «Действия на сайте»: отдельный процесс, чтобы тяжёлая или зависшая страница
+  # не роняла executor. Берёт сценарии из очереди browser.tasks; все запросы страниц — через
+  # проверяющий прокси внутри контейнера (во внутреннюю сеть сервера страница не попадёт).
+  browser:
+    <<: *app
+    build:
+      context: ./backend
+      dockerfile: browser.Dockerfile
+    command: ["python", "-m", "allautimize.browser"]
+    stop_grace_period: 30s
+    # Chromium держит страницы в /dev/shm; память — с запасом на 2 страницы (BROWSER__MAX_PAGES).
+    shm_size: "512m"
+    mem_limit: 1200m
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+
+  # Сайт: сборка фронта (frontend/Dockerfile) и nginx, который отдаёт статику
+  # и проксирует /api/ на backend:5003 (frontend/nginx/default.conf).
+  frontend:
+    logging: *logging
+    build:
+      context: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    # Постоянный адрес nginx: только ему backend доверяет заголовки X-Forwarded-*.
+    networks:
+      default:
+        ipv4_address: ${NGINX_IP:-172.30.0.10}
+    depends_on:
+      backend: { condition: service_healthy }
+    restart: unless-stopped
+    profiles: ["app"]
+
+# Своя подсеть, чтобы у nginx был постоянный адрес. Если пересекается с локальной сетью —
+# APP_SUBNET и NGINX_IP в корневом .env.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${APP_SUBNET:-172.30.0.0/24}
+
+volumes:
+  pg_data:
+  redis_data:
+  rabbitmq_data:

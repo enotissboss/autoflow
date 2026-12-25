@@ -1,0 +1,28 @@
+# IDE
+.idea/
+.vscode/
+
+# Окружения и секреты
+.venv/
+.env
+**/.env
+!**/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.coverage
+
+# Frontend
+node_modules/
+dist/
+
+# Локальное
+/docker-compose.local.yaml
+for_claude/
+# Логи scripts/dev/check.sh и release.sh
+.dev-logs/
+/docker-compose.override.yml

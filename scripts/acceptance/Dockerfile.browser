@@ -1,0 +1,3 @@
+# Образ browser на стенде приёмки: боевой образ browser + код из рабочей копии (code/).
+FROM allautomize-browser:latest
+COPY code/allautimize /app/allautimize

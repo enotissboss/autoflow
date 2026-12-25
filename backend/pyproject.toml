@@ -1,0 +1,47 @@
+[project]
+name = "allautomize-backend"
+version = "0.1.0"
+requires-python = ">=3.12,<4.0"
+dependencies = [
+    "dishka>=1.6.0",
+    "fastapi>=0.116.1",
+    "polyfactory>=2.17.0",
+    "pydantic>=2.11.5",
+    "pydantic-settings>=2.3.4",
+    "uvicorn>=0.30",
+    "prometheus-fastapi-instrumentator>=7.1.0",
+    "asyncpg>=0.30.0",
+    "faststream[cli,rabbit]>=0.5.47",
+    "redis>=5.0.4",
+    "apscheduler>=3.11.0",
+    "httpx>=0.28.1",
+    "aiogram>=3.27.0",
+    "pyyaml>=6.0.3",
+    "dishka-faststream>=0.7.0",
+    "yoyo-migrations>=9.0.0",
+    "psycopg2-binary>=2.9.13",
+    "cryptography>=50.0.2",
+    "prometheus-client>=0.25.0",
+    "websockets>=15.0.1,<16",
+    "pycrdt>=0.12,<0.13",
+    "python-multipart>=0.0.9,<1",
+    "pypdf>=4,<6",
+    "python-docx>=1.1,<2",
+    "telethon>=1.40,<2",
+]
+
+[dependency-groups]
+browser = [
+    "playwright>=1.55,<2",
+]
+dev = [
+    "black>=25.1.0",
+    "flake8>=7.3.0",
+    "isort>=6.0.1",
+    "mypy>=1.17.1",
+    "pre-commit>=4.3.0",
+]
+
+
+[tool.uv]
+package = false

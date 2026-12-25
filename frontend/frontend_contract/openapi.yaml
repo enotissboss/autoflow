@@ -1,0 +1,3133 @@
+openapi: 3.1.0
+info:
+  title: AutoFlow API
+  version: 0.20.0
+  description: |
+    Контракт API между frontend и backend (v0.4).
+
+    - Все пути начинаются с `/api/v1`. Фронт обращается к ним по относительному URL.
+    - Все ошибки возвращаются в едином формате `Error`.
+    - Пользователь видит и меняет только свои объекты; чужой объект → 404. Администратор видит всё.
+    - Позже бэкенд будет отдавать этот же контракт по `/api/openapi.json`, и типы будут
+      генерироваться оттуда. Имена схем (`components.schemas`) сохраняются.
+
+    **Авторизация — через отдельного Telegram-бота входа** (не того, что используется в автоматизациях):
+    1. `POST /auth/telegram/start` → ссылка на бота `t.me/<auth_bot>?start=login_<token>`.
+    2. Пользователь открывает ссылку и нажимает «Start» в боте.
+    3. Фронт опрашивает `POST /auth/telegram/poll`; при `confirmed` бэк ставит httpOnly cookie `session`.
+    4. Новый пользователь получает статус `pending`, пока администратор не подтвердит доступ
+       (кнопками в боте входа или на странице `/admin/users`).
+
+    Любая защищённая ручка возвращает **401**, если сессии нет, и **403** (`code: forbidden`),
+    если пользователь в статусе `pending`/`blocked` или ручка только для администратора.
+    `GET /auth/me` возвращает пользователя в любом статусе — по нему фронт выбирает экран.
+
+    Ручки с пометкой `x-release: later` в первую версию не входят — их пока не реализуем на фронте.
+
+servers:
+  - url: /
+
+security:
+  - cookieAuth: []
+
+tags:
+  - name: System
+  - name: Auth
+  - name: Admin
+  - name: Blocks
+  - name: Automations
+  - name: Executions
+  - name: Credentials
+  - name: AI
+
+paths:
+  # ───────────────────────────── SYSTEM ─────────────────────────────
+  /api/v1/system/live:
+    get:
+      tags: [System]
+      operationId: getLiveness
+      summary: Процесс API жив (без проверки подключений)
+      description: Для healthcheck docker. Полная проверка подключений — `/system/health`.
+      responses:
+        "200":
+          description: Процесс отвечает
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Liveness" }
+  /api/v1/system/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Состояние API и его подключений
+      description: |
+        Проверяет подключения к Postgres, Redis и RabbitMQ (у каждой проверки свой таймаут).
+        Всё доступно → 200 и `status: ok`. Хотя бы одно подключение недоступно → 503 и `status: unavailable`;
+        в `components` видно, какое именно.
+      security: []
+      responses:
+        "200":
+          description: API и все подключения работают
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: ok, components: { postgres: ok, redis: ok, rabbitmq: ok } }
+        "503":
+          description: Хотя бы одно подключение недоступно
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example: { status: unavailable, components: { postgres: ok, redis: unavailable, rabbitmq: ok } }
+
+  # ───────────────────────────── AUTH ─────────────────────────────
+  /api/v1/auth/telegram/start:
+    post:
+      tags: [Auth]
+      operationId: startTelegramLogin
+      summary: Начать вход через Telegram-бота
+      description: |
+        Создаёт одноразовый токен входа (живёт `expires_in` секунд) и возвращает ссылку на бота входа.
+        Фронт открывает `bot_link` в новой вкладке (на десктопе можно дополнительно показать QR-код)
+        и начинает опрашивать `poll`. Ответ ставит служебную cookie `login_nonce` — токен можно
+        завершить только в этом же браузере.
+      security: []
+      responses:
+        "200":
+          description: Токен создан
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: "login_nonce=...; HttpOnly; Secure; SameSite=Lax; Path=/api/v1/auth; Max-Age=300"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramLoginStart" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/auth/telegram/poll:
+    post:
+      tags: [Auth]
+      operationId: pollTelegramLogin
+      summary: Проверить, подтвердил ли пользователь вход в боте
+      description: |
+        Опрашивать раз в 2 секунды, пока статус `waiting` и не истёк `expires_in`.
+        - `waiting` — пользователь ещё не нажал «Start» в боте;
+        - `confirmed` — вход выполнен: ответ ставит cookie `session` и содержит `user`.
+          Дальше фронт смотрит на `user.status`: `active` → приложение, `pending` → экран ожидания,
+          `blocked` → экран «доступ запрещён»;
+        - `expired` — токен истёк или уже использован → предложить начать заново.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelegramLoginPollRequest" }
+      responses:
+        "200":
+          description: Текущее состояние входа
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: "Только при status=confirmed: session=...; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramLoginPoll" }
+              examples:
+                confirmed_active:
+                  summary: Вход подтверждён, доступ открыт
+                  value:
+                    status: confirmed
+                    user: { id: 3f1d8a52-0000-4000-8000-0000000000aa, telegram_id: 123456789, username: ivan_petrov, name: Иван Петров, role: user, status: active }
+                confirmed_pending:
+                  summary: Вход подтверждён, ждём администратора
+                  value:
+                    status: confirmed
+                    user: { id: 3f1d8a52-0000-4000-8000-0000000000ab, telegram_id: 987654321, username: new_user, name: Новый Пользователь, role: user, status: pending }
+                waiting:
+                  summary: Пользователь ещё не нажал Start
+                  value: { status: waiting, user: null }
+                expired:
+                  summary: Токен истёк
+                  value: { status: expired, user: null }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Выход (удаляет сессию и cookie)
+      responses:
+        "204": { description: Сессия завершена }
+
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Текущий пользователь (в любом статусе)
+      description: |
+        Вызывается при загрузке приложения и после 403 на любом запросе.
+        401 → страница входа. Иначе экран выбирается по `status`:
+        `active` → приложение, `pending` → «заявка на рассмотрении», `blocked` → «доступ запрещён».
+      responses:
+        "200":
+          description: Пользователь
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              examples:
+                active:
+                  value: { id: 3f1d8a52-0000-4000-8000-0000000000aa, telegram_id: 123456789, username: ivan_petrov, name: Иван Петров, role: user, status: active }
+                admin:
+                  value: { id: 3f1d8a52-0000-4000-8000-0000000000ac, telegram_id: 111111111, username: owner, name: Администратор, role: admin, status: active }
+                pending:
+                  value: { id: 3f1d8a52-0000-4000-8000-0000000000ab, telegram_id: 987654321, username: new_user, name: Новый Пользователь, role: user, status: pending }
+                blocked:
+                  value: { id: 3f1d8a52-0000-4000-8000-0000000000ad, telegram_id: 555555555, username: null, name: Заблокированный, role: user, status: blocked }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/auth/session:
+    get:
+      tags: [Auth]
+      operationId: getSessionStatus
+      summary: Вошёл ли человек (всегда 200)
+      description: Для обложки и Docs — гость не ошибка, поэтому без 401.
+      responses:
+        "200":
+          description: Статус
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionStatus" }
+
+  /api/v1/auth/admin-mode:
+    post:
+      tags: [Auth]
+      operationId: setAdminMode
+      summary: Включить или выключить режим администратора
+      description: Только администраторам. Живёт 8 часов или до выхода; без него администратор — обычный пользователь (чужое — 404).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminModeRequest" }
+      responses:
+        "200":
+          description: Пользователь
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/auth/superadmin/accept:
+    post:
+      tags: [Auth]
+      operationId: acceptSuperadmin
+      summary: Принять главное владение сервисом
+      description: Прежний главный владелец становится администратором. Предложения нет — 404.
+      responses:
+        "200":
+          description: Пользователь
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/auth/me/avatar:
+    get:
+      tags: [Auth]
+      operationId: getMyAvatar
+      summary: Фото профиля текущего пользователя из Telegram
+      description: |
+        Картинка идёт через сервер (бот входа): токен бота и адрес файла в браузер не попадают.
+        Bot API отдаёт фото профиля только картинкой — у анимированной аватарки это её кадр.
+        404 — фото нет или оно скрыто настройками приватности; фронт показывает инициалы.
+      responses:
+        "200":
+          description: Фото (кэшируется браузером на час)
+          headers:
+            Cache-Control:
+              schema: { type: string, example: "private, max-age=3600" }
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ───────────────────────────── ADMIN ─────────────────────────────
+  /api/v1/admin/system-check:
+    get:
+      tags: [Admin]
+      operationId: systemCheck
+      summary: Проверка системы (только администратор)
+      description: |
+        Подключения (PostgreSQL, Redis, RabbitMQ), executor (слушает ли кто-то очередь runs), триггеры
+        включённых автоматизаций с ошибкой, зависшие (дольше 10 минут) и упавшие за сутки запуски.
+        Всегда 200: что не работает — в checks с "ok: false".
+      responses:
+        "200":
+          description: Результат
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SystemCheck" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/admin/users:
+    get:
+      tags: [Admin]
+      operationId: listUsers
+      summary: Пользователи и заявки на доступ (только администратор)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - name: status
+          in: query
+          description: "pending — заявки, ожидающие решения"
+          schema: { $ref: "#/components/schemas/UserStatus" }
+        - name: search
+          in: query
+          description: Поиск по имени или username
+          schema: { type: string }
+      responses:
+        "200":
+          description: Страница пользователей, новые первыми
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUserPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/admin/admins:
+    get:
+      tags: [Admin]
+      operationId: listAdmins
+      summary: Администраторы и главный владелец
+      responses:
+        "200":
+          description: Главный владелец первым
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/admin/users/{user_id}/role:
+    parameters:
+      - { $ref: "#/components/parameters/UserId" }
+    post:
+      tags: [Admin]
+      operationId: setAdminRole
+      summary: Назначить или снять администратора (главный владелец)
+      description: Человеку приходит сообщение в бот входа. Администратора из настроек сервера не снять, свою роль так не поменять (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdminRoleUpdate" }
+      responses:
+        "200":
+          description: Пользователь
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/admin/superadmin/offer:
+    post:
+      tags: [Admin]
+      operationId: offerSuperadmin
+      summary: Предложить главное владение администратору
+      description: Новый главный владелец подтверждает сам (POST /auth/superadmin/accept).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SuperadminOffer" }
+      responses:
+        "200":
+          description: Пользователь
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/admin/users/{user_id}/approve:
+    parameters:
+      - { $ref: "#/components/parameters/UserId" }
+    post:
+      tags: [Admin]
+      operationId: approveUser
+      summary: Открыть доступ (pending или blocked → active)
+      description: Пользователю придёт уведомление в бот входа.
+      responses:
+        "200":
+          description: Доступ открыт
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/admin/users/{user_id}/block:
+    parameters:
+      - { $ref: "#/components/parameters/UserId" }
+    post:
+      tags: [Admin]
+      operationId: blockUser
+      summary: Отклонить заявку или заблокировать (→ blocked)
+      description: |
+        Сессии пользователя завершаются, его активные автоматизации выключаются.
+        Требует подтверждения в UI. Заблокировать себя нельзя (409).
+      responses:
+        "200":
+          description: Пользователь заблокирован
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminUser" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/admin/archive:
+    get:
+      tags: [Admin]
+      operationId: listArchivedSchemas
+      summary: Архив схем удалённых автоматизаций (только администратор)
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - name: search
+          in: query
+          description: Поиск по названию, владельцу, группе
+          schema: { type: string }
+      responses:
+        "200":
+          description: Недавно удалённые первыми
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArchivedSchemaPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/admin/archive/{archive_id}:
+    parameters:
+      - { $ref: "#/components/parameters/ArchiveId" }
+    get:
+      tags: [Admin]
+      operationId: getArchivedSchema
+      summary: Схема из архива (только чтение)
+      responses:
+        "200":
+          description: Последний черновик без id подключений
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArchivedSchemaDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Admin]
+      operationId: deleteArchivedSchema
+      summary: Удалить схему из архива насовсем
+      description: Без возврата; действие пишется в журнал. Требует подтверждения в UI.
+      responses:
+        "204": { description: Удалена }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/admin/archive/{archive_id}/restore:
+    parameters:
+      - { $ref: "#/components/parameters/ArchiveId" }
+    post:
+      tags: [Admin]
+      operationId: restoreArchivedSchema
+      summary: Вернуть схему владельцу новой выключенной автоматизацией
+      description: Без истории и подключений; запись в архиве остаётся. Владельца больше нет — 409.
+      responses:
+        "200":
+          description: Создана автоматизация
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArchiveRestoreResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  # ───────────────────────────── GROUPS ─────────────────────────────
+  /api/v1/groups:
+    get:
+      tags: [Groups]
+      operationId: listGroups
+      summary: Мои группы
+      responses:
+        "200":
+          description: Группы, где состоит пользователь, по названию
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Groups]
+      operationId: createGroup
+      summary: Создать группу (вы — владелец)
+      description: Не больше 5 групп на человека (409).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupCreate" }
+      responses:
+        "201":
+          description: Создана
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/groups/{group_id}:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    get:
+      tags: [Groups]
+      operationId: getGroup
+      summary: Группа с участниками
+      description: Чужая группа — 404.
+      responses:
+        "200":
+          description: Группа
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Groups]
+      operationId: updateGroup
+      summary: Переименовать, описание, уведомления (владелец)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupUpdate" }
+      responses:
+        "200":
+          description: Изменена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/groups/{group_id}/delete:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [Groups]
+      operationId: deleteGroup
+      summary: Удалить группу (владелец, ввод названия)
+      description: |
+        Только без включённых автоматизаций (409). Схемы автоматизаций уходят в архив; версии, запуски,
+        состав, приглашения и подключения группы удаляются насовсем. Название не совпало — 422.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupDelete" }
+      responses:
+        "204": { description: Удалена }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/groups/{group_id}/members/{user_id}:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+      - { $ref: "#/components/parameters/UserId" }
+    patch:
+      tags: [Groups]
+      operationId: setMemberRole
+      summary: Сменить роль участника (владелец)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MemberRoleUpdate" }
+      responses:
+        "204": { description: Роль изменена }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Groups]
+      operationId: removeMember
+      summary: Исключить участника (владелец) или выйти (свой id)
+      description: Владелец не может выйти, пока не передаст владение (409). Автоматизации остаются в группе.
+      responses:
+        "204": { description: Готово }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/groups/{group_id}/members/{user_id}/avatar:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+      - { $ref: "#/components/parameters/UserId" }
+    get:
+      tags: [Groups]
+      operationId: getMemberAvatar
+      summary: Фото профиля участника группы
+      responses:
+        "200":
+          description: Картинка
+          content:
+            image/jpeg: {}
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/groups/{group_id}/invites:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    get:
+      tags: [Groups]
+      operationId: listInvites
+      summary: Действующие приглашения (владелец)
+      responses:
+        "200":
+          description: Не отозванные, не истёкшие, не исчерпанные
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/GroupInvite" } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Groups]
+      operationId: createInvite
+      summary: Новая ссылка-приглашение (владелец)
+      description: Действует 7 дней или до отзыва. Токен показывается один раз, в базе — только его хэш.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/GroupInviteCreate" }
+      responses:
+        "201":
+          description: Создана
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GroupInviteCreated" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/groups/{group_id}/invites/{invite_id}:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+      - name: invite_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [Groups]
+      operationId: revokeInvite
+      summary: Отозвать приглашение (владелец)
+      responses:
+        "204": { description: Отозвано }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/groups/{group_id}/transfer:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [Groups]
+      operationId: offerOwnership
+      summary: Предложить владение участнику (владелец)
+      description: Новый владелец подтверждает сам. user_id null — отменить предложение.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnerOffer" }
+      responses:
+        "200":
+          description: Предложено
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/groups/{group_id}/transfer/accept:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [Groups]
+      operationId: acceptOwnership
+      summary: Принять владение группой
+      description: Вместе с владением переходят подключения группы; прежний владелец становится редактором.
+      responses:
+        "200":
+          description: Вы владелец
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/groups/{group_id}/credential-requests:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [Groups]
+      operationId: requestCredential
+      summary: Попросить владельца добавить подключение
+      description: Редактор; владельцу придёт сообщение в бот входа со ссылкой на мастер подключения.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialRequest" }
+      responses:
+        "204": { description: Отправлено }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/groups/{group_id}/audit:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    get:
+      tags: [Groups]
+      operationId: listGroupAudit
+      summary: Журнал группы (владелец и администратор)
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - { $ref: "#/components/parameters/Offset" }
+      responses:
+        "200":
+          description: Новые первыми; значений секретов нет
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/groups/{group_id}/appoint-owner:
+    parameters:
+      - { $ref: "#/components/parameters/GroupId" }
+    post:
+      tags: [Groups]
+      operationId: appointOwner
+      summary: Назначить владельца вместо заблокированного (администратор)
+      description: Только если владельца заблокировали (409). Подключения прежнего владельца удаляются.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OwnerOffer" }
+      responses:
+        "200":
+          description: Назначен
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/invites/{token}:
+    parameters:
+      - { $ref: "#/components/parameters/InviteToken" }
+    get:
+      tags: [Groups]
+      operationId: previewInvite
+      summary: Куда приглашает ссылка
+      responses:
+        "200":
+          description: Группа и роль
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvitePreview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/invites/{token}/accept:
+    parameters:
+      - { $ref: "#/components/parameters/InviteToken" }
+    post:
+      tags: [Groups]
+      operationId: acceptInvite
+      summary: Вступить в группу по ссылке
+      description: Владельцу придёт сообщение в бот входа. Ссылка недействительна, уже в группе, лимиты — 409.
+      responses:
+        "200":
+          description: Вы в группе
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Group" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  # ───────────────────────────── BLOCKS ─────────────────────────────
+  /api/v1/blocks:
+    get:
+      tags: [Blocks]
+      operationId: listBlocks
+      summary: Каталог блоков для редактора схем
+      description: |
+        Палитра блоков. `settings_schema` — JSON Schema формы настроек блока
+        (рендерится через @rjsf или аналог). `output_schema` — что блок отдаёт дальше,
+        используется для подсказок при вставке `{{ n1.field }}`.
+      responses:
+        "200":
+          description: Список блоков
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/BlockDefinition" }
+              example:
+                - type: telegram.message_received
+                  version: 1
+                  category: trigger
+                  title: Сообщение в Telegram
+                  description: Запускает автоматизацию, когда бот получает сообщение в чате.
+                  credential_type: telegram_bot
+                  ports: [{ id: default, title: Далее }]
+                  settings_schema:
+                    type: object
+                    required: [credential_id]
+                    properties:
+                      credential_id: { type: string, format: uuid, title: Бот }
+                      chat_ids:
+                        type: array
+                        title: Чаты (пусто — все)
+                        items: { type: integer }
+                      only_text: { type: boolean, title: Только текстовые сообщения, default: true }
+                  output_schema:
+                    type: object
+                    properties:
+                      message:
+                        type: object
+                        properties:
+                          text: { type: string }
+                          date: { type: string, format: date-time }
+                          chat: { type: object, properties: { id: { type: integer }, title: { type: string } } }
+                          from: { type: object, properties: { id: { type: integer }, username: { type: string } } }
+                - type: condition.text_contains
+                  version: 1
+                  category: condition
+                  title: Текст содержит
+                  description: Проверяет, содержит ли текст подстроку. Два выхода — «Да» и «Нет».
+                  credential_type: null
+                  ports: [{ id: "true", title: Да }, { id: "false", title: Нет }]
+                  settings_schema:
+                    type: object
+                    required: [value, contains]
+                    properties:
+                      value: { type: string, title: Текст для проверки, examples: ["{{ n1.message.text }}"] }
+                      contains: { type: string, title: Искомая строка }
+                      case_sensitive: { type: boolean, title: Учитывать регистр, default: false }
+                  output_schema:
+                    type: object
+                    properties: { matched: { type: boolean } }
+                - type: google_sheets.append_row
+                  version: 1
+                  category: action
+                  title: Добавить строку в Google таблицу
+                  description: Добавляет строку в конец указанного листа.
+                  credential_type: google_service_account
+                  ports: [{ id: default, title: Далее }]
+                  settings_schema:
+                    type: object
+                    required: [credential_id, spreadsheet_id, sheet, values]
+                    properties:
+                      credential_id: { type: string, format: uuid, title: Google-аккаунт }
+                      spreadsheet_id: { type: string, title: ID таблицы }
+                      sheet: { type: string, title: Лист }
+                      values:
+                        type: array
+                        title: Значения ячеек
+                        minItems: 1
+                        items: { type: string }
+                  output_schema:
+                    type: object
+                    properties: { row_number: { type: integer } }
+                - type: telegram.send_message
+                  version: 1
+                  category: action
+                  title: Отправить сообщение в Telegram
+                  description: Отправляет сообщение от имени бота.
+                  credential_type: telegram_bot
+                  ports: [{ id: default, title: Далее }]
+                  settings_schema:
+                    type: object
+                    required: [credential_id, chat_id, text]
+                    properties:
+                      credential_id: { type: string, format: uuid, title: Бот }
+                      chat_id: { type: string, title: ID чата, examples: ["{{ n1.message.chat.id }}"] }
+                      text: { type: string, title: Текст сообщения, maxLength: 4096 }
+                      reply_to_trigger: { type: boolean, title: Ответить на исходное сообщение, default: false }
+                  output_schema:
+                    type: object
+                    properties: { message_id: { type: integer } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  # ───────────────────────────── AUTOMATIONS ─────────────────────────────
+  /api/v1/automations:
+    get:
+      tags: [Automations]
+      operationId: listAutomations
+      summary: Список автоматизаций текущего пользователя
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/AutomationStatus" }
+        - name: search
+          in: query
+          description: Поиск по названию
+          schema: { type: string }
+        - name: group_id
+          in: query
+          description: Пространство — группа; без него — личное
+          schema: { type: string, format: uuid }
+        - name: owner_kind
+          in: query
+          description: Режим администратора в «Личном» — только личные или только групповые
+          schema: { type: string, enum: [person, group] }
+      responses:
+        "200":
+          description: Страница автоматизаций
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Automations]
+      operationId: createAutomation
+      summary: Создать автоматизацию с пустым черновиком
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationCreate" }
+      responses:
+        "201":
+          description: Создана
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/dashboard:
+    get:
+      tags: [Automations]
+      operationId: getDashboard
+      summary: Сводка пространства за 7 дней
+      description: |
+        Для главной: запуски по дням (UTC, без тестовых), запросы к ИИ и их стоимость, сколько
+        автоматизаций и включённых, «требуют внимания» — до 8 автоматизаций, одна причина на каждую.
+      parameters:
+        - name: group_id
+          in: query
+          description: Пространство — группа; без него — личное
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Сводка
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dashboard" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}/share:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: shareTemplate
+      summary: Поделиться шаблоном — ссылка на снимок схемы без подключений
+      description: Владелец или редактор. Повторно — обновить снимок, ссылка остаётся той же.
+      responses:
+        "200":
+          description: Ссылка
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TemplateLink" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    get:
+      tags: [Automations]
+      operationId: getTemplateLink
+      summary: Действующая ссылка на шаблон (null — нет)
+      responses:
+        "200":
+          description: Ссылка или null
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { $ref: "#/components/schemas/TemplateLink" }
+                  - { type: "null" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Automations]
+      operationId: revokeTemplateLink
+      summary: Отключить ссылку на шаблон
+      responses:
+        "204": { description: Отключено }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/templates/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    get:
+      tags: [Automations]
+      operationId: getTemplate
+      summary: Шаблон по ссылке
+      description: Любой вошедший. Ссылка отключена или автоматизация удалена — 404.
+      responses:
+        "200":
+          description: Шаблон
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TemplatePreview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/templates/{token}/copy:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string, maxLength: 64 }
+    post:
+      tags: [Automations]
+      operationId: copyTemplate
+      summary: Создать автоматизацию из шаблона
+      description: Выключенная, с черновиком из шаблона; подключения выбрать самому. В группу — владельцу или редактору.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TemplateCopy" }
+      responses:
+        "201":
+          description: Новая автоматизация
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/automations/recent:
+    get:
+      tags: [Automations]
+      operationId: listRecentAutomations
+      summary: «Недавние» текущего пространства
+      description: До 5 последних открытых этим пользователем — только существующие, доступные и этого пространства.
+      parameters:
+        - name: group_id
+          in: query
+          description: Пространство — группа; без него — личное
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Список
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/RecentAutomation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/automations/{automation_id}/opened:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: markAutomationOpened
+      summary: Редактор открыт (для «Недавних»)
+      responses:
+        "204": { description: Запомнено }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    get:
+      tags: [Automations]
+      operationId: getAutomation
+      summary: Автоматизация с черновиком схемы
+      responses:
+        "200":
+          description: Автоматизация
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Automations]
+      operationId: updateAutomation
+      summary: Изменить название или описание
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationUpdate" }
+      responses:
+        "200":
+          description: Обновлена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Automations]
+      operationId: deleteAutomation
+      summary: Удалить автоматизацию
+      description: |
+        Активную удалить нельзя (409) — сначала выключить. Требует подтверждения в UI
+        («История запусков и версии удалятся без возврата»). Версии, запуски с шагами, ожидания, значения
+        и расходы ИИ удаляются насовсем; последний черновик, имя и описание уходят в архив схем (видят администраторы).
+      responses:
+        "204": { description: Удалена }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/automations/{automation_id}/move:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: moveAutomation
+      summary: Перенести личную автоматизацию в группу
+      description: |
+        Только выключенную (409), владелец личной и редактор или владелец группы. История и версии переезжают;
+        каждое личное подключение схемы заменяется подключением группы того же типа (не указанные убираются —
+        в блоке «Не выбран бот»).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AutomationMove" }
+      responses:
+        "200":
+          description: Перенесена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/automations/{automation_id}/copy:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: copyAutomation
+      summary: Копия схемы в личные автоматизации
+      description: Без подключений и истории — из группы в личное только так.
+      responses:
+        "201":
+          description: Создана копия
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}/draft:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    put:
+      tags: [Automations]
+      operationId: saveDraft
+      summary: Сохранить черновик схемы
+      description: |
+        Сохраняет граф целиком. Проверяется только структура (формат графа, известные типы блоков);
+        полная проверка настроек — в `validate` и `publish`, поэтому незаконченную схему сохранить можно.
+        `base_revision` — ревизия, с которой начиналось редактирование. Если на сервере уже другая
+        ревизия (схему изменили в другой вкладке), вернётся 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DraftUpdate" }
+      responses:
+        "200":
+          description: Сохранено
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Draft" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/automations/{automation_id}/validate:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: validateDraft
+      x-release: later
+      summary: "[позже] Полная проверка черновика без публикации"
+      description: |
+        Возвращает 200 всегда, когда проверка выполнена; ошибки — в `errors`.
+        `loc` вида `["nodes", "<node_id>", "settings", "<field>"]` — подсветить узел и поле;
+        `["edges", "<edge_id>"]` — связь; `["graph"]` — схема целиком.
+      responses:
+        "200":
+          description: Результат проверки
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidationResult" }
+              example:
+                valid: false
+                errors:
+                  - loc: [nodes, n3, settings, spreadsheet_id]
+                    msg: Обязательное поле
+                    type: missing
+                  - loc: [graph]
+                    msg: "В схеме нет триггера: добавьте блок, с которого она начинается"
+                    type: graph.trigger_count
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}/publish:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: publishDraft
+      summary: Опубликовать черновик как новую версию
+      description: |
+        Полная проверка + создание неизменяемой версии. Если автоматизация активна,
+        она сразу переключается на новую версию. При ошибках — 422 с `details`
+        в том же формате `loc`, что и у `validate`. 409 — черновик сохранили из другой вкладки
+        во время проверки: публикуется только проверенный черновик.
+      responses:
+        "201":
+          description: Версия создана
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationVersion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/automations/{automation_id}/versions:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    get:
+      tags: [Automations]
+      operationId: listVersions
+      x-release: later
+      summary: "[позже] История опубликованных версий"
+      responses:
+        "200":
+          description: Версии, новые первыми
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AutomationVersion" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}/versions/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+      - { $ref: "#/components/parameters/Version" }
+    get:
+      tags: [Automations]
+      operationId: getVersion
+      summary: Схема конкретной версии (только чтение)
+      description: Нужна экрану запуска — показать схему той версии, которая выполнялась.
+      responses:
+        "200":
+          description: Версия
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AutomationVersionDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}/versions/{version}/restore:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+      - { $ref: "#/components/parameters/Version" }
+    post:
+      tags: [Automations]
+      operationId: restoreVersion
+      x-release: later
+      summary: "[позже] Скопировать версию в черновик"
+      description: Текущий черновик будет перезаписан — требуется подтверждение в UI.
+      responses:
+        "200":
+          description: Черновик заменён
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Draft" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}/activate:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: activateAutomation
+      summary: Включить автоматизацию (последняя опубликованная версия)
+      responses:
+        "200":
+          description: Включена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Нет опубликованных версий
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422":
+          description: |
+            Подключение из схемы этой версии удалено или другого типа — `details` как у `publish`.
+            Нужно выбрать подключение и опубликовать схему заново.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/automations/{automation_id}/deactivate:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: deactivateAutomation
+      summary: Выключить автоматизацию
+      description: Требует подтверждения в UI.
+      responses:
+        "200":
+          description: Выключена
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Automation" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/automations/{automation_id}/test-run:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [Automations]
+      operationId: testRun
+      summary: Тестовый запуск с заданными входными данными
+      description: Запуск асинхронный — дальше опрашивать `GET /api/v1/executions/{execution_id}`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TestRunRequest" }
+      responses:
+        "202":
+          description: Запуск поставлен в очередь
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TestRunResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  # ───────────────────────────── EXECUTIONS ─────────────────────────────
+  /api/v1/executions:
+    get:
+      tags: [Executions]
+      operationId: listExecutions
+      summary: История запусков
+      parameters:
+        - { $ref: "#/components/parameters/Limit" }
+        - { $ref: "#/components/parameters/Offset" }
+        - name: group_id
+          in: query
+          description: Пространство без automation_id — группа; без него — личное
+          schema: { type: string, format: uuid }
+        - name: automation_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/ExecutionStatus" }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        "200":
+          description: Страница запусков, новые первыми
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExecutionPage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/executions/{execution_id}:
+    parameters:
+      - name: execution_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Executions]
+      operationId: getExecution
+      summary: Детали запуска с шагами
+      description: Шаги привязаны к `node_id` — на схеме версии можно подсветить пройденные и упавшие узлы.
+      responses:
+        "200":
+          description: Запуск
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ExecutionDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  # ───────────────────────────── CREDENTIALS ─────────────────────────────
+  /api/v1/credential-types:
+    get:
+      tags: [Credentials]
+      operationId: listCredentialTypes
+      summary: Типы подключений и схемы их форм
+      responses:
+        "200":
+          description: Типы
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CredentialType" }
+              example:
+                - type: telegram_bot
+                  title: Telegram-бот
+                  description: Токен бота от @BotFather
+                  data_schema:
+                    type: object
+                    required: [token]
+                    properties:
+                      token: { type: string, title: Токен бота, writeOnly: true }
+                - type: google_service_account
+                  title: Google (сервисный аккаунт)
+                  description: JSON-ключ сервисного аккаунта. Дайте ему доступ к таблице.
+                  data_schema:
+                    type: object
+                    required: [key_json]
+                    properties:
+                      key_json: { type: string, title: JSON-ключ, writeOnly: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/credentials:
+    get:
+      tags: [Credentials]
+      operationId: listCredentials
+      summary: Подключения пользователя (без секретов)
+      parameters:
+        - name: type
+          in: query
+          description: Фильтр по типу — для выпадающего списка в настройках блока
+          schema: { type: string }
+        - name: group_id
+          in: query
+          description: Подключения группы (видят все участники); без него — личные
+          schema: { type: string, format: uuid }
+        - name: automation_id
+          in: query
+          description: Подключения, которые может использовать эта автоматизация (её владельца или группы)
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Подключения
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Credential" }
+              example:
+                - { id: c1a2b3c4-0000-4000-8000-000000000001, type: telegram_bot, name: Бот отдела продаж, created_at: "2026-10-18T10:00:00Z", updated_at: "2026-10-18T10:00:00Z", used_in_automations: 2 }
+                - { id: c1a2b3c4-0000-4000-8000-000000000002, type: openrouter, name: Мой OpenRouter, created_at: "2026-10-20T10:00:00Z", updated_at: "2026-10-20T10:00:00Z", used_in_automations: 1 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Credentials]
+      operationId: createCredential
+      summary: Создать подключение
+      description: |
+        Секрет сразу проверяется во внешнем сервисе (Telegram `getMe`, Google — получение токена).
+        Сервис не принял секрет → 422 (`details[].loc = ["body", "data"]`, текст — в `message`).
+        Сервис не ответил → 503 (`code: service_unavailable`), можно повторить позже.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialCreate" }
+      responses:
+        "201":
+          description: Создано (секрет назад не возвращается)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: "Этот бот уже подключён (Р2: один бот на весь сервис), code = conflict"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "503":
+          description: Внешний сервис не ответил на проверку
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/credentials/{credential_id}:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    patch:
+      tags: [Credentials]
+      operationId: updateCredential
+      x-release: later
+      summary: "[позже] Переименовать или заменить секрет"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialUpdate" }
+      responses:
+        "200":
+          description: Обновлено
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Credentials]
+      operationId: deleteCredential
+      summary: Удалить подключение
+      description: |
+        Если подключение используется в схеме автоматизации (в черновике или в работающей версии) — 409,
+        то же число, что `used_in_automations`. Требует подтверждения в UI.
+      responses:
+        "204": { description: Удалено }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/credentials/{credential_id}/transfer:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    post:
+      tags: [Credentials]
+      operationId: transferCredential
+      summary: Подарить подключение группе или человеку
+      description: |
+        Без согласия получателя и без возврата; дарит владелец (у подключения группы — её владелец). Мешают
+        включённые автоматизации с этим ключом (409). Выключенные личные автоматизации из automation_ids
+        переезжают в группу вместе с ключом.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialTransfer" }
+      responses:
+        "204": { description: Передано }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/credentials/{credential_id}/test:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    post:
+      tags: [Credentials]
+      operationId: testCredential
+      summary: Проверить, что подключение работает
+      responses:
+        "200":
+          description: Результат проверки
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialTestResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/credentials/{credential_id}/info:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    get:
+      tags: [Credentials]
+      operationId: getCredentialInfo
+      summary: Сведения о подключении (живая проверка)
+      description: |
+        Проверяет секрет во внешнем сервисе в момент запроса и возвращает сведения его типа.
+        Секрет не возвращается. Если сервис не принял секрет или недоступен — 200 с `check_ok: false`.
+      responses:
+        "200":
+          description: Сведения
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialInfo" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/credentials/{credential_id}/usages:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    get:
+      tags: [Credentials]
+      operationId: listCredentialUsages
+      summary: Автоматизации, в которых используется подключение
+      description: "Те же, что считает used_in_automations: черновик или работающая версия. Сначала новые."
+      responses:
+        "200":
+          description: Автоматизации
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/CredentialUsage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/credentials/{credential_id}/check-sheet:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    post:
+      tags: [Credentials]
+      operationId: checkCredentialSheet
+      summary: Проверить доступ сервисного аккаунта к таблице
+      description: |
+        Открывает таблицу от имени сервисного аккаунта (только чтение названия). Нет доступа, нет такой
+        таблицы, не та ссылка или не Google-подключение — 200 с "ok: false" и понятным текстом.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SheetCheckRequest" }
+      responses:
+        "200":
+          description: Результат
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SheetCheckResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/credentials/{credential_id}/options:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    post:
+      tags: [Credentials]
+      operationId: getCredentialOptions
+      summary: "Список сервиса для поля блока: воронки, стадии, базы, цели"
+      description: |
+        Bitrix24, amoCRM, Notion, Метрика, папки почты. Сервис не ответил или не принял ключ — 200 с пустым
+        списком и текстом в `error`: поле можно заполнить вручную.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CredentialOptionsRequest" }
+      responses:
+        "200":
+          description: Список
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CredentialOptions" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/credentials/telegram-account/login:
+    post:
+      tags: [Credentials]
+      operationId: startTelegramAccountLogin
+      summary: "Подключить аккаунт Telegram: отправить код"
+      description: |
+        Юзербот: Telegram присылает код в приложение (или SMS). Вход живёт 10 минут; дальше — код,
+        при двухэтапной проверке — пароль. В группе подключает только её владелец.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelegramAccountStart" }
+      responses:
+        "200":
+          description: Код отправлен
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramAccountStep" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /api/v1/credentials/telegram-account/login/{login_id}/code:
+    parameters:
+      - { name: login_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Credentials]
+      operationId: sendTelegramAccountCode
+      summary: "Подключить аккаунт Telegram: код"
+      description: "`password` — у аккаунта двухэтапная проверка; `done` — подключение сохранено. Аккаунт уже подключён — 409."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelegramAccountCode" }
+      responses:
+        "200":
+          description: Следующий шаг
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramAccountStep" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /api/v1/credentials/telegram-account/login/{login_id}/password:
+    parameters:
+      - { name: login_id, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Credentials]
+      operationId: sendTelegramAccountPassword
+      summary: "Подключить аккаунт Telegram: пароль двухэтапной проверки"
+      description: Пароль не сохраняется — им один раз подтверждается вход.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TelegramAccountPassword" }
+      responses:
+        "200":
+          description: Подключено
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelegramAccountStep" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503": { $ref: "#/components/responses/ServiceUnavailable" }
+
+  /api/v1/credentials/telegram-account/login/{login_id}:
+    parameters:
+      - { name: login_id, in: path, required: true, schema: { type: string } }
+    delete:
+      tags: [Credentials]
+      operationId: cancelTelegramAccountLogin
+      summary: Отменить вход в аккаунт Telegram
+      responses:
+        "204": { description: Отменено }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/credentials/{credential_id}/ai-spending:
+    parameters:
+      - { $ref: "#/components/parameters/CredentialId" }
+    get:
+      tags: [AI]
+      operationId: getAiSpending
+      summary: Расходы ключа OpenRouter и автоматизаций
+      description: |
+        Только для подключения типа `openrouter` (другой тип → 422). Данные OpenRouter (`GET /key`, `GET /credits`)
+        кэшируются на несколько минут; `refresh=true` спрашивает заново («Обновить»).
+        Если OpenRouter не принял ключ или недоступен — 200 с `key: null` и текстом в `error`;
+        расходы автоматизаций (`automations*`) есть всегда — они считаются по ответам ИИ блоку «Запрос к ИИ».
+        Ключ в ответе не возвращается никогда.
+      parameters:
+        - name: refresh
+          in: query
+          schema: { type: boolean, default: false }
+      responses:
+        "200":
+          description: Расходы
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AiSpending" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /api/v1/automations/{automation_id}/assistant:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    post:
+      tags: [AI]
+      operationId: askAssistant
+      summary: Спросить «Помощь ИИ» (ответ потоком SSE)
+      description: |
+        Доступ — как на чтение автоматизации (наблюдатель тоже спрашивает, но применить не может).
+        Платит ключ OpenRouter автоматизации (её владельца или группы); запрос — в дневной лимит спрашивающего.
+        Ошибки проверки — обычные 404/422/429. Дальше `text/event-stream`:
+        `event: delta` (data — JSON-строка, кусок пояснения), `event: graph` (data — AssistantProposal),
+        `event: done` (data — AssistantMessage, сохранённый ответ), `event: error` (data — JSON-строка для человека).
+        Схему ИИ сервер уже проверил; чужие id подключений из неё вырезаны.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                message: { type: string, maxLength: 8000 }
+                credential_id: { type: string, format: uuid, description: Ключ OpenRouter; без него — самый новый доступный }
+                model: { type: string, description: "id модели OpenRouter; по умолчанию openai/gpt-4o-mini" }
+                graph: { type: string, description: Схема на холсте сейчас (JSON-строка) }
+                files:
+                  type: array
+                  maxItems: 5
+                  description: До 5 файлов по 10 МБ — картинки (PNG/JPEG/WebP/GIF), PDF, DOCX, TXT, CSV, JSON
+                  items: { type: string, format: binary }
+      responses:
+        "200":
+          description: Поток событий
+          content:
+            text/event-stream:
+              schema: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/automations/{automation_id}/assistant/history:
+    parameters:
+      - { $ref: "#/components/parameters/AutomationId" }
+    get:
+      tags: [AI]
+      operationId: getAssistantHistory
+      summary: Свой чат «Помощи ИИ» об автоматизации
+      description: Последние 50 сообщений, старые первыми; хранится 30 дней.
+      responses:
+        "200":
+          description: Сообщения
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AssistantMessage" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [AI]
+      operationId: clearAssistantHistory
+      summary: Очистить свой чат
+      responses:
+        "204": { description: Очищено }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/ai/models:
+    get:
+      tags: [AI]
+      operationId: listAiModels
+      summary: Модели OpenRouter с ценами
+      description: |
+        Каталог OpenRouter (кэш около часа), отсортирован по имени. Цены — $ за 1M токенов (null — меняется).
+        Для поля с `x-widget: ai-model`: поиск по списку + ввод любого id вручную.
+        OpenRouter недоступен и кэша нет → 503: показать ручной ввод id.
+      responses:
+        "200":
+          description: Модели
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AiModel" }
+              example:
+                - { id: google/gemini-2.0-flash-001, name: "Google: Gemini 2.0 Flash", prompt_price: 0.1, completion_price: 0.4, image_input: true, context_length: 1048576 }
+                - { id: meta-llama/llama-3.3-70b-instruct:free, name: "Meta: Llama 3.3 70B Instruct (free)", prompt_price: 0, completion_price: 0, image_input: false, context_length: 131072 }
+                - { id: openai/gpt-4o-mini, name: "OpenAI: GPT-4o-mini", prompt_price: 0.15, completion_price: 0.6, image_input: true, context_length: 128000 }
+                - { id: openrouter/auto, name: "Auto Router", prompt_price: null, completion_price: null, image_input: true, context_length: 2000000 }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "503":
+          description: OpenRouter не отдал список моделей
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+# ═════════════════════════════════════ COMPONENTS ═════════════════════════════════════
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session
+
+  parameters:
+    AutomationId:
+      name: automation_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    CredentialId:
+      name: credential_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: user_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    GroupId:
+      name: group_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    InviteToken:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
+    ArchiveId:
+      name: archive_id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Version:
+      name: version
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  responses:
+    Unauthorized:
+      description: Не авторизован — перейти на страницу входа
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: unauthorized, message: Требуется вход, request_id: 7f3c9a1e-0000-4000-8000-000000000001 }
+    Forbidden:
+      description: |
+        Доступ запрещён: пользователь в статусе pending/blocked или ручка только для администратора.
+        Фронт перезапрашивает `GET /auth/me` и показывает экран по статусу.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: forbidden, message: Доступ ожидает подтверждения администратора, request_id: 7f3c9a1e-0000-4000-8000-000000000005 }
+    ServiceUnavailable:
+      description: Внешний сервис не ответил
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Слишком частые запросы — повторить позже
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Через сколько секунд можно повторить
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: rate_limited, message: Слишком много попыток входа. Попробуйте через минуту., request_id: 7f3c9a1e-0000-4000-8000-000000000006 }
+    NotFound:
+      description: Не найдено (или принадлежит другому пользователю)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: not_found, message: Автоматизация не найдена, request_id: 7f3c9a1e-0000-4000-8000-000000000002 }
+    Conflict:
+      description: Конфликт состояния (активна, используется, изменено в другой вкладке)
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { code: conflict, message: Схема была изменена в другой вкладке. Обновите страницу., request_id: 7f3c9a1e-0000-4000-8000-000000000003 }
+    ValidationError:
+      description: Ошибка валидации — показать `details` у соответствующих полей
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            code: validation_error
+            message: Проверьте заполнение полей
+            request_id: 7f3c9a1e-0000-4000-8000-000000000004
+            details:
+              - { loc: [body, name], msg: Обязательное поле, type: missing }
+
+  schemas:
+    # ─────────── общие ───────────
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          type: string
+          description: Машиночитаемый код (unauthorized, forbidden, not_found, conflict, validation_error, rate_limited, service_unavailable, internal_error)
+        message:
+          type: string
+          description: Текст для пользователя
+        request_id:
+          type: string
+          description: Показывать пользователю в ошибке — по нему ищем запрос в логах
+        details:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    FieldError:
+      type: object
+      required: [loc, msg, type]
+      properties:
+        loc:
+          type: array
+          description: Путь к полю. Первый элемент — источник (body/query/path) либо nodes/edges/graph для схем.
+          items:
+            anyOf: [{ type: string }, { type: integer }]
+        msg: { type: string }
+        type: { type: string }
+
+    # ─────────── system ───────────
+    HealthStatus:
+      type: string
+      enum: [ok, unavailable]
+    HealthComponents:
+      type: object
+      required: [postgres, redis, rabbitmq]
+      properties:
+        postgres: { $ref: "#/components/schemas/HealthStatus" }
+        redis: { $ref: "#/components/schemas/HealthStatus" }
+        rabbitmq: { $ref: "#/components/schemas/HealthStatus" }
+    Liveness:
+      type: object
+      required: [status]
+      properties:
+        status: { $ref: "#/components/schemas/HealthStatus" }
+    Health:
+      type: object
+      required: [status, components]
+      properties:
+        status: { $ref: "#/components/schemas/HealthStatus" }
+        components: { $ref: "#/components/schemas/HealthComponents" }
+
+    # ─────────── auth ───────────
+    UserRole:
+      type: string
+      enum: [user, admin, superadmin]
+      description: superadmin — главный владелец сервиса (ровно один)
+    UserStatus:
+      type: string
+      enum: [pending, active, blocked]
+      description: "pending — ждёт подтверждения администратора; active — доступ открыт; blocked — доступ запрещён"
+    User:
+      type: object
+      required: [id, telegram_id, username, name, role, status]
+      properties:
+        id: { type: string, format: uuid }
+        telegram_id: { type: integer, description: ID пользователя в Telegram }
+        username: { type: [string, "null"], description: "@username без @, может отсутствовать" }
+        name: { type: string, description: Имя и фамилия из Telegram }
+        role: { $ref: "#/components/schemas/UserRole" }
+        status: { $ref: "#/components/schemas/UserStatus" }
+        admin_mode: { type: boolean, description: Режим администратора включён в этой сессии }
+        superadmin_offer: { type: boolean, description: Ему предложено главное владение }
+      example: { id: 3f1d8a52-0000-4000-8000-0000000000aa, telegram_id: 123456789, username: ivan_petrov, name: Иван Петров, role: user, status: active }
+    SessionStatus:
+      type: object
+      required: [signed_in]
+      properties:
+        signed_in: { type: boolean, description: Вошёл активный пользователь }
+    AdminModeRequest:
+      type: object
+      required: [on]
+      properties:
+        on: { type: boolean }
+    AdminRoleUpdate:
+      type: object
+      required: [admin]
+      properties:
+        admin: { type: boolean, description: true — назначить администратором, false — снять }
+    SuperadminOffer:
+      type: object
+      required: [username]
+      properties:
+        username: { type: string, maxLength: 64, description: "@username администратора" }
+    CredentialTransfer:
+      type: object
+      properties:
+        group_id: { type: [string, "null"], format: uuid, description: В эту группу (вы в ней владелец или редактор) }
+        username: { type: [string, "null"], maxLength: 64, description: Или этому человеку по @username }
+        automation_ids:
+          type: array
+          items: { type: string, format: uuid }
+          description: Выключенные личные автоматизации с этим ключом — в группу вместе с ним
+    TelegramLoginStart:
+      type: object
+      required: [token, bot_link, expires_in]
+      properties:
+        token: { type: string, description: Одноразовый токен входа — передавать в poll }
+        bot_link: { type: string, format: uri, description: Ссылка на бота входа — открыть в новой вкладке / показать QR }
+        expires_in: { type: integer, description: Сколько секунд действует токен }
+      example:
+        token: q8Zt3kPw0vYb1nR6sL2mXc9aJ4hF7dE5
+        bot_link: https://t.me/AutoFlowLoginBot?start=login_q8Zt3kPw0vYb1nR6sL2mXc9aJ4hF7dE5
+        expires_in: 300
+    TelegramLoginPollRequest:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, minLength: 16, maxLength: 128 }
+    TelegramLoginPoll:
+      type: object
+      required: [status, user]
+      properties:
+        status: { type: string, enum: [waiting, confirmed, expired] }
+        user:
+          description: Заполнен только при status=confirmed
+          oneOf:
+            - $ref: "#/components/schemas/User"
+            - type: "null"
+
+    # ─────────── admin ───────────
+    AdminUser:
+      allOf:
+        - $ref: "#/components/schemas/User"
+        - type: object
+          required: [created_at, last_login_at, decided_at, decided_by, automations_count]
+          properties:
+            created_at: { type: string, format: date-time, description: Когда впервые вошёл (подал заявку) }
+            last_login_at: { type: [string, "null"], format: date-time }
+            decided_at: { type: [string, "null"], format: date-time, description: Когда администратор одобрил или заблокировал }
+            decided_by: { type: [string, "null"], description: Имя администратора, принявшего решение }
+            automations_count: { type: integer }
+      example:
+        id: 3f1d8a52-0000-4000-8000-0000000000ab
+        telegram_id: 987654321
+        username: new_user
+        name: Новый Пользователь
+        role: user
+        status: pending
+        created_at: "2026-10-19T15:20:00Z"
+        last_login_at: "2026-10-19T15:20:00Z"
+        decided_at: null
+        decided_by: null
+        automations_count: 0
+    AdminUserPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AdminUser" }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    ArchivedSchemaReason:
+      type: string
+      enum: [automation, group, user, legacy]
+      description: Что удалили — автоматизацию, её группу, владельца; legacy — удалена до появления архива
+    ArchivedSchema:
+      type: object
+      required: [id, source_automation_id, name, description, owner_id, owner_name, group_name, reason, deleted_by_name, created_at, deleted_at]
+      properties:
+        id: { type: string, format: uuid }
+        source_automation_id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        owner_id: { type: [string, "null"], format: uuid, description: null — владельца больше нет }
+        owner_name: { type: string }
+        group_name: { type: [string, "null"], description: Группа, где была автоматизация; null — личная }
+        reason: { $ref: "#/components/schemas/ArchivedSchemaReason" }
+        deleted_by_name: { type: string, description: Кто удалил; пусто — неизвестно }
+        created_at: { type: string, format: date-time }
+        deleted_at: { type: string, format: date-time }
+    ArchivedCredential:
+      type: object
+      required: [node_id, field, type, name]
+      properties:
+        node_id: { type: string }
+        field: { type: string }
+        type: { type: string }
+        name: { type: string }
+    ArchivedSchemaDetail:
+      allOf:
+        - $ref: "#/components/schemas/ArchivedSchema"
+        - type: object
+          required: [graph, credentials]
+          properties:
+            graph:
+              type: object
+              additionalProperties: true
+              description: Последний черновик без id подключений (как Graph)
+            credentials:
+              type: array
+              items: { $ref: "#/components/schemas/ArchivedCredential" }
+    ArchivedSchemaPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ArchivedSchema" }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    ArchiveRestoreResult:
+      type: object
+      required: [automation_id]
+      properties:
+        automation_id: { type: string, format: uuid }
+
+    # ─────────── groups ───────────
+    GroupRole:
+      type: string
+      enum: [owner, editor, viewer]
+      description: owner — всё; editor — править, тест, публикация, вкл/выкл; viewer — только смотреть
+    Group:
+      type: object
+      required: [id, name, description, owner_id, owner_name, pending_owner_id, notify_publish, members_count, my_role, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        owner_id: { type: string, format: uuid }
+        owner_name: { type: string }
+        owner_blocked: { type: boolean, description: Владельца заблокировали — администратор назначает нового }
+        pending_owner_id: { type: [string, "null"], format: uuid, description: Кому предложена передача владения }
+        notify_publish: { type: boolean, description: Сообщать владельцу о каждой публикации }
+        members_count: { type: integer }
+        my_role: { $ref: "#/components/schemas/GroupRole" }
+        is_member: { type: boolean, description: false — группа видна только в режиме администратора }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    GroupList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Group" }
+    GroupMember:
+      type: object
+      required: [user_id, name, username, role, joined_at]
+      properties:
+        user_id: { type: string, format: uuid }
+        name: { type: string }
+        username: { type: [string, "null"] }
+        role: { $ref: "#/components/schemas/GroupRole" }
+        joined_at: { type: string, format: date-time }
+    GroupDetail:
+      allOf:
+        - $ref: "#/components/schemas/Group"
+        - type: object
+          required: [members]
+          properties:
+            members:
+              type: array
+              items: { $ref: "#/components/schemas/GroupMember" }
+    GroupCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 500, default: "" }
+    GroupUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        description: { type: string, maxLength: 500 }
+        notify_publish: { type: boolean }
+    GroupDelete:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, maxLength: 100, description: Название группы, введённое для подтверждения }
+    MemberRoleUpdate:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [editor, viewer] }
+    GroupInvite:
+      type: object
+      required: [id, role, max_uses, uses, expires_at, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        role: { $ref: "#/components/schemas/GroupRole" }
+        max_uses: { type: integer }
+        uses: { type: integer }
+        expires_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+    GroupInviteCreate:
+      type: object
+      required: [role]
+      properties:
+        role: { type: string, enum: [editor, viewer] }
+        max_uses: { type: integer, minimum: 1, maximum: 20, default: 1, description: Сколько человек может вступить }
+    GroupInviteCreated:
+      allOf:
+        - $ref: "#/components/schemas/GroupInvite"
+        - type: object
+          required: [token]
+          properties:
+            token: { type: string, description: "Ссылка: <сайт>/invite/<token>. Больше не показывается" }
+    InvitePreview:
+      type: object
+      required: [group_id, group_name, owner_name, role, valid]
+      properties:
+        group_id: { type: string, format: uuid }
+        group_name: { type: string }
+        owner_name: { type: string }
+        role: { $ref: "#/components/schemas/GroupRole" }
+        valid: { type: boolean, description: false — отозвана, истекла или исчерпана }
+    CredentialRequest:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, maxLength: 50, description: Тип подключения }
+        comment: { type: string, maxLength: 300, default: "", description: Что нужно }
+    AuditEntry:
+      type: object
+      required: [id, created_at, actor_name, action, object_type, object_id, details]
+      properties:
+        id: { type: integer }
+        created_at: { type: string, format: date-time }
+        actor_name: { type: string }
+        action:
+          type: string
+          description: "group.create, member.join, member.role, member.remove, member.leave, invite.create, invite.revoke, owner.offer, owner.transfer, owner.appoint, credential.request, automation.publish, automation.activate, automation.deactivate, automation.delete, automation.move, archive.restore, archive.delete"
+        object_type: { type: string }
+        object_id: { type: string }
+        details: { type: object, additionalProperties: true }
+    AuditPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AuditEntry" }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    RecentAutomation:
+      type: object
+      required: [id, name, status, group_id]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/AutomationStatus" }
+        group_id: { type: [string, "null"], format: uuid }
+    AutomationMove:
+      type: object
+      required: [group_id]
+      properties:
+        group_id: { type: string, format: uuid }
+        credentials:
+          type: object
+          description: Личное подключение (id) → подключение группы того же типа (id или null — убрать)
+          additionalProperties: { type: [string, "null"], format: uuid }
+    OwnerOffer:
+      type: object
+      required: [user_id]
+      properties:
+        user_id: { type: [string, "null"], format: uuid, description: Кому предложить; null — отменить }
+
+    # ─────────── blocks ───────────
+    BlockCategory:
+      type: string
+      enum: [trigger, condition, action, transform]
+    BlockPort:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string, description: "Значение для edge.source_port" }
+        title: { type: string }
+    BlockDefinition:
+      type: object
+      required: [type, version, category, title, description, ports, settings_schema, output_schema]
+      properties:
+        type: { type: string, description: Стабильный идентификатор блока }
+        version: { type: integer }
+        category: { $ref: "#/components/schemas/BlockCategory" }
+        title: { type: string }
+        description: { type: string }
+        credential_type:
+          type: [string, "null"]
+          description: Какой тип подключения нужен блоку (для выпадающего списка credential_id)
+        ports:
+          type: array
+          description: Выходы блока (при port_options — только выходы после списка)
+          items: { $ref: "#/components/schemas/BlockPort" }
+        port_options:
+          oneOf:
+            - $ref: "#/components/schemas/BlockPortOptions"
+            - type: "null"
+          description: |
+            Выходы из настроек узла (v0.16): элементы списка settings[setting] — выходы
+            <prefix>1, <prefix>2… с подписями-элементами, затем extra («Другое», «Время вышло»).
+        settings_schema:
+          type: object
+          description: |
+            JSON Schema настроек блока. Без `$ref`/`$defs`: вложенные объекты раскрыты на месте.
+            Расширения полей: `x-widget: credential` — выбор подключения (тип — `x-credential-type` поля,
+            если он есть, иначе `credential_type` блока);
+            `x-widget: ai-model` — модель OpenRouter: список `GET /ai/models` с поиском и ценой + любой id вручную;
+            `x-template: true` — поле принимает шаблоны `{{ node_id.path }}` (показать подсказки).
+            Поле с шаблоном проверяется по схеме только при выполнении.
+          additionalProperties: true
+        output_schema:
+          type: object
+          description: JSON Schema выходных данных блока (без `$ref`/`$defs`) — пути для подсказок шаблонов
+          additionalProperties: true
+
+    # ─────────── graph ───────────
+    BlockPortOptions:
+      type: object
+      required: [setting, prefix, extra, limit]
+      properties:
+        setting: { type: string, description: Список в настройках узла }
+        prefix: { type: string, description: "id выходов: <prefix>1, <prefix>2…" }
+        extra:
+          type: array
+          items: { $ref: "#/components/schemas/BlockPort" }
+        limit: { type: integer, description: Сколько элементов списка становятся выходами }
+    Graph:
+      type: object
+      required: [schema_version, nodes, edges]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        nodes:
+          type: array
+          maxItems: 200
+          items: { $ref: "#/components/schemas/Node" }
+        edges:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/Edge" }
+        notes:
+          type: array
+          maxItems: 100
+          description: Заметки на холсте (v0.15). Необязательно; executor их не читает, публикации не требуют
+          items: { $ref: "#/components/schemas/Note" }
+      example:
+        schema_version: 1
+        nodes:
+          - id: n1
+            type: telegram.message_received
+            version: 1
+            settings: { credential_id: c1a2b3c4-0000-4000-8000-000000000001, chat_ids: [-100123], only_text: true }
+            ui: { x: 120, y: 80 }
+          - id: n2
+            type: condition.text_contains
+            version: 1
+            settings: { value: "{{ n1.message.text }}", contains: "#заявка", case_sensitive: false }
+            ui: { x: 120, y: 240 }
+          - id: n3
+            type: google_sheets.append_row
+            version: 1
+            settings:
+              credential_id: c7f8e9d0-0000-4000-8000-000000000002
+              spreadsheet_id: 1AbCdEfGhIjKlMnOpQrStUvWxYz
+              sheet: Заявки
+              values: ["{{ n1.message.date }}", "{{ n1.message.from.username }}", "{{ n1.message.text }}"]
+            ui: { x: 120, y: 400 }
+        edges:
+          - { id: e1, source: n1, source_port: default, target: n2 }
+          - { id: e2, source: n2, source_port: "true", target: n3 }
+    Note:
+      type: object
+      required: [id, text, ui]
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9_-]+$", maxLength: 64 }
+        text: { type: string, maxLength: 2000 }
+        ui:
+          type: object
+          required: [x, y]
+          properties:
+            x: { type: number }
+            y: { type: number }
+            w: { type: [number, "null"], description: Ширина, px; нет — по умолчанию }
+            h: { type: [number, "null"], description: Высота, px; нет — по умолчанию }
+    Node:
+      type: object
+      required: [id, type, version, settings, ui]
+      properties:
+        id: { type: string, pattern: "^[A-Za-z0-9_-]+$", maxLength: 64, description: "Уникален в пределах схемы, генерирует фронт (n1, n2…); латиница, цифры, _ и -" }
+        type: { type: string }
+        version: { type: integer }
+        settings:
+          type: object
+          additionalProperties: true
+          description: Настройки по settings_schema блока. Строки могут содержать шаблоны {{ node_id.path }}
+        ui:
+          type: object
+          required: [x, y]
+          properties:
+            x: { type: number }
+            y: { type: number }
+        title:
+          type: [string, "null"]
+          maxLength: 100
+          description: Название блока, которое дал пользователь (только для показа, executor его не использует); пусто/null — название типа блока
+    Edge:
+      type: object
+      required: [id, source, source_port, target]
+      properties:
+        id: { type: string }
+        source: { type: string, description: id узла-источника }
+        source_port: { type: string, default: default, description: id выхода из ports блока-источника }
+        target: { type: string, description: id узла-приёмника }
+
+    # ─────────── automations ───────────
+    AutomationStatus:
+      type: string
+      enum: [inactive, active]
+    AutomationSummary:
+      type: object
+      required: [id, group_id, my_role, name, description, status, active_version, latest_version, has_unpublished_changes, created_at, updated_at, last_execution]
+      properties:
+        id: { type: string, format: uuid }
+        group_id: { type: [string, "null"], format: uuid, description: Группа общей автоматизации; null — личная }
+        my_role: { $ref: "#/components/schemas/GroupRole" }
+        name: { type: string }
+        description: { type: string }
+        status: { $ref: "#/components/schemas/AutomationStatus" }
+        active_version: { type: [integer, "null"], description: Версия, которая работает сейчас }
+        latest_version: { type: [integer, "null"], description: Последняя опубликованная версия }
+        has_unpublished_changes: { type: boolean, description: Черновик отличается от последней версии }
+        trigger_error:
+          type: [string, "null"]
+          description: |
+            Почему триггер включённой автоматизации не работает (пишет executor): «бота опрашивает
+            другая программа или включён webhook», «токен отозван». null — всё в порядке.
+        trigger_error_at: { type: [string, "null"], format: date-time, description: Когда это заметили }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        owner_id: { type: string, format: uuid, description: Владелец (у групповой — автор); свой — фото из /auth/me/avatar }
+        owner_name: { type: string, description: Чья — имя владельца (у групповой — автора) }
+        group_name: { type: [string, "null"], description: Имя группы общей автоматизации }
+        updated_by_name: { type: [string, "null"], description: Кто менял последним }
+        activated_by_name: { type: [string, "null"], description: Кто включил }
+        last_execution:
+          oneOf:
+            - $ref: "#/components/schemas/LastExecution"
+            - type: "null"
+    LastExecution:
+      type: object
+      required: [id, status, started_at]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: "#/components/schemas/ExecutionStatus" }
+        started_at: { type: string, format: date-time }
+    Automation:
+      allOf:
+        - $ref: "#/components/schemas/AutomationSummary"
+        - type: object
+          required: [draft]
+          properties:
+            draft: { $ref: "#/components/schemas/Draft" }
+    AutomationPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/AutomationSummary" }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+    AutomationCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200, description: Пробелы по краям обрезаются; пустое — 422 }
+        description: { type: string, maxLength: 500, default: "", description: Пробелы по краям обрезаются }
+        group_id: { type: [string, "null"], format: uuid, description: Создать в группе (владелец или редактор) }
+    AutomationUpdate:
+      type: object
+      description: |
+        Нет поля — не меняется. Не трогает черновик и его revision, публикации не требует.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200, description: Пробелы по краям обрезаются; пустое — 422 }
+        description: { type: string, maxLength: 500, description: Пробелы по краям обрезаются }
+    Draft:
+      type: object
+      required: [graph, revision, updated_at]
+      properties:
+        graph: { $ref: "#/components/schemas/Graph" }
+        revision: { type: integer, description: Передавать как base_revision при следующем сохранении }
+        updated_at: { type: string, format: date-time }
+    DraftUpdate:
+      type: object
+      required: [graph, base_revision]
+      properties:
+        graph: { $ref: "#/components/schemas/Graph" }
+        base_revision: { type: integer }
+    ValidationResult:
+      type: object
+      required: [valid, errors]
+      properties:
+        valid: { type: boolean }
+        errors:
+          type: array
+          items: { $ref: "#/components/schemas/FieldError" }
+    AutomationVersion:
+      type: object
+      required: [version, created_at, created_by, is_active]
+      properties:
+        version: { type: integer }
+        created_at: { type: string, format: date-time }
+        created_by: { type: string, description: Имя пользователя }
+        is_active: { type: boolean, description: Эта версия работает сейчас }
+    AutomationVersionDetail:
+      allOf:
+        - $ref: "#/components/schemas/AutomationVersion"
+        - type: object
+          required: [graph]
+          properties:
+            graph: { $ref: "#/components/schemas/Graph" }
+    TestRunRequest:
+      type: object
+      required: [source, trigger_payload]
+      properties:
+        source:
+          type: string
+          enum: [draft, version]
+          description: Запускать черновик или опубликованную версию
+        version:
+          type: [integer, "null"]
+          description: Обязателен при source=version
+        trigger_payload:
+          type: object
+          additionalProperties: true
+          description: Тестовые данные триггера по его output_schema
+        trigger_node_id:
+          type: [string, "null"]
+          description: С какого триггера запустить, если их несколько (id узла); по умолчанию — первый
+    TestRunResponse:
+      type: object
+      required: [execution_id]
+      properties:
+        execution_id: { type: string, format: uuid }
+
+    # ─────────── executions ───────────
+    ExecutionStatus:
+      type: string
+      enum: [queued, running, waiting, success, failed]
+      description: waiting — запуск приостановлен блоком «Ждать сообщение» / «Ждать реакцию» (до 7 суток)
+    StepStatus:
+      type: string
+      enum: [success, failed, skipped, waiting]
+      description: waiting — блок ожидания ждёт событие; когда оно придёт (или выйдет время), шаг станет success
+    ExecutionSummary:
+      type: object
+      required: [id, automation_id, automation_name, version, status, is_test, started_at, finished_at, duration_ms, error]
+      properties:
+        id: { type: string, format: uuid }
+        automation_id: { type: string, format: uuid }
+        automation_name: { type: string }
+        version: { type: [integer, "null"], description: "null — тестовый запуск черновика" }
+        status: { $ref: "#/components/schemas/ExecutionStatus" }
+        is_test: { type: boolean }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: [string, "null"], format: date-time }
+        duration_ms: { type: [integer, "null"] }
+        error: { type: [string, "null"], description: Понятный текст ошибки для пользователя }
+        started_by_name: { type: [string, "null"], description: Кто запустил тест; null — запуск по триггеру }
+    ExecutionDetail:
+      allOf:
+        - $ref: "#/components/schemas/ExecutionSummary"
+        - type: object
+          required: [trigger_payload, steps]
+          properties:
+            trigger_payload:
+              type: object
+              additionalProperties: true
+            trigger_node_id:
+              type: [string, "null"]
+              description: Какой триггер начал запуск (null — первый; запуски до v0.20)
+            steps:
+              type: array
+              items: { $ref: "#/components/schemas/ExecutionStep" }
+      example:
+        id: e9a1b2c3-0000-4000-8000-000000000010
+        automation_id: a1b2c3d4-0000-4000-8000-000000000020
+        automation_name: Заявки из чата в таблицу
+        version: 3
+        status: failed
+        is_test: false
+        started_at: "2026-10-19T13:05:00Z"
+        finished_at: "2026-10-19T13:05:02Z"
+        duration_ms: 2140
+        error: "Добавить строку в Google таблицу: таблица не найдена — проверьте ID"
+        trigger_payload:
+          message: { text: "#заявка Иванов, 2 шт", date: "2026-10-19T13:05:00Z", chat: { id: -100123, title: Продажи }, from: { id: 42, username: ivanov } }
+        steps:
+          - node_id: n2
+            block_type: condition.text_contains
+            status: success
+            port: "true"
+            input: { value: "#заявка Иванов, 2 шт", contains: "#заявка", case_sensitive: false }
+            output: { matched: true }
+            error: null
+            attempts: 1
+            started_at: "2026-10-19T13:05:00Z"
+            duration_ms: 3
+          - node_id: n3
+            block_type: google_sheets.append_row
+            status: failed
+            port: null
+            input: { spreadsheet_id: 1AbCdEfGhIjKlMnOpQrStUvWxYz, sheet: Заявки, values: ["2026-10-19T13:05:00Z", ivanov, "#заявка Иванов, 2 шт"] }
+            output: null
+            error: Таблица не найдена — проверьте ID
+            attempts: 1
+            started_at: "2026-10-19T13:05:00Z"
+            duration_ms: 2100
+    ExecutionStep:
+      type: object
+      required: [node_id, block_type, status, port, input, output, error, attempts, started_at, duration_ms]
+      properties:
+        node_id: { type: string }
+        block_type: { type: string }
+        status: { $ref: "#/components/schemas/StepStatus" }
+        port: { type: [string, "null"], description: По какому выходу пошли дальше }
+        input:
+          type: [object, "null"]
+          additionalProperties: true
+          description: Настройки после подстановки шаблонов (секреты не включаются)
+        output:
+          type: [object, "null"]
+          additionalProperties: true
+        error: { type: [string, "null"] }
+        attempts: { type: integer }
+        started_at: { type: string, format: date-time }
+        duration_ms: { type: integer }
+    ExecutionPage:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/ExecutionSummary" }
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+
+    # ─────────── credentials ───────────
+    CredentialType:
+      type: object
+      required: [type, title, description, data_schema]
+      properties:
+        type: { type: string }
+        title: { type: string }
+        description: { type: string }
+        data_schema:
+          type: object
+          additionalProperties: true
+          description: JSON Schema формы секретных полей
+        login:
+          type: boolean
+          default: false
+          description: Подключается входом по коду (Telegram-аккаунт), а не формой
+    Credential:
+      type: object
+      required: [id, group_id, type, name, created_at, updated_at, used_in_automations]
+      properties:
+        id: { type: string, format: uuid }
+        group_id:
+          type: [string, "null"]
+          format: uuid
+          description: Подключение группы — секрет у её владельца, участники выбирают его в блоках; null — личное
+        type: { type: string }
+        name: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        used_in_automations: { type: integer, description: В скольких автоматизациях используется }
+      example:
+        id: c1a2b3c4-0000-4000-8000-000000000001
+        type: telegram_bot
+        name: Бот отдела продаж
+        created_at: "2026-10-18T10:00:00Z"
+        updated_at: "2026-10-18T10:00:00Z"
+        used_in_automations: 2
+    CredentialCreate:
+      type: object
+      required: [type, name, data]
+      properties:
+        type: { type: string }
+        name: { type: string, minLength: 1, maxLength: 200 }
+        group_id: { type: [string, "null"], format: uuid, description: Создать в группе (только владелец группы) }
+        data:
+          type: object
+          additionalProperties: true
+          writeOnly: true
+          description: Секретные поля по data_schema типа
+    CredentialUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        data:
+          type: object
+          additionalProperties: true
+          writeOnly: true
+          description: Передавать только при замене секрета
+    CredentialTestResult:
+      type: object
+      required: [ok, message]
+      properties:
+        ok: { type: boolean }
+        message: { type: string, description: "Например: «Подключено: @sales_bot»" }
+    CredentialInfo:
+      type: object
+      required: [type, checked_at, check_ok, check_message, details]
+      properties:
+        type: { type: string }
+        checked_at: { type: string, format: date-time, description: Когда проверили (время ответа) }
+        check_ok: { type: boolean }
+        check_message: { type: string, description: Как у CredentialTestResult.message }
+        details:
+          type: object
+          additionalProperties: true
+          description: |
+            Сведения типа; при неудачной проверке — то, что известно без сервиса (может быть пусто).
+            telegram_bot — username, first_name, can_join_groups, can_read_all_group_messages (getMe);
+            google_service_account — client_email, project_id (из ключа);
+            openrouter — limit, limit_remaining, usage_monthly (USD; limit и limit_remaining — null без лимита).
+    SystemCheck:
+      type: object
+      required: [checked_at, ok, checks]
+      properties:
+        checked_at: { type: string, format: date-time }
+        ok: { type: boolean, description: Все проверки прошли }
+        checks:
+          type: array
+          items: { $ref: "#/components/schemas/SystemCheckItem" }
+    SystemCheckItem:
+      type: object
+      required: [key, title, ok, message, details]
+      properties:
+        key: { type: string, description: "postgres, redis, rabbitmq, executor, triggers, stuck_runs, failed_runs" }
+        title: { type: string }
+        ok: { type: boolean }
+        message: { type: string }
+        details: { type: array, items: { type: string }, description: Подробности (какие триггеры и т. п.) }
+    SheetCheckRequest:
+      type: object
+      required: [spreadsheet]
+      properties:
+        spreadsheet: { type: string, minLength: 1, maxLength: 500, description: Ссылка на таблицу или её ID }
+    CredentialOptionsRequest:
+      type: object
+      required: [kind]
+      properties:
+        kind: { type: string, description: "Например bitrix24.stages" }
+        parent: { type: string, default: "", description: "Значение поля, от которого зависит список" }
+    CredentialOption:
+      type: object
+      required: [value, label]
+      properties:
+        value: { type: string }
+        label: { type: string }
+    CredentialOptions:
+      type: object
+      required: [options]
+      properties:
+        options:
+          type: array
+          items: { $ref: "#/components/schemas/CredentialOption" }
+        error: { type: [string, "null"] }
+    TelegramAccountStart:
+      type: object
+      required: [api_id, api_hash, phone]
+      properties:
+        name: { type: string, maxLength: 200, description: "Название; пусто — @username" }
+        api_id: { type: integer, minimum: 1, description: api_id с my.telegram.org }
+        api_hash: { type: string, description: api_hash с my.telegram.org }
+        phone: { type: string, description: "Номер аккаунта, +79991234567" }
+        group_id: { type: [string, "null"], format: uuid, description: "Подключить в группу (только владелец)" }
+    TelegramAccountCode:
+      type: object
+      required: [code]
+      properties:
+        code: { type: string, minLength: 3, maxLength: 10 }
+    TelegramAccountPassword:
+      type: object
+      required: [password]
+      properties:
+        password: { type: string, minLength: 1, maxLength: 256 }
+    TelegramAccountStep:
+      type: object
+      required: [login_id, step]
+      properties:
+        login_id: { type: string }
+        step: { type: string, enum: [code, password, done] }
+        hint: { type: [string, "null"], description: Подсказка к паролю 2FA }
+        credential:
+          oneOf:
+            - { $ref: "#/components/schemas/Credential" }
+            - { type: "null" }
+    SheetCheckResult:
+      type: object
+      required: [ok, message]
+      properties:
+        ok: { type: boolean }
+        title: { type: [string, "null"], description: "Название таблицы, если доступ есть" }
+        message: { type: string, description: "Например: «Доступ есть: «Заявки»…» или «Нет доступа к таблице…»" }
+    CredentialUsage:
+      type: object
+      required: [automation_id, name, status]
+      properties:
+        automation_id: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: "#/components/schemas/AutomationStatus" }
+
+    # ─────────── ai (v0.9) ───────────
+    AiKeyUsage:
+      type: object
+      description: "`GET /key` OpenRouter, доллары"
+      required: [label, usage, usage_daily, usage_weekly, usage_monthly, limit, limit_remaining, limit_reset, is_free_tier]
+      properties:
+        label: { type: string }
+        usage: { type: number, description: Потрачено ключом за всё время }
+        usage_daily: { type: [number, "null"], description: Сегодня (UTC) }
+        usage_weekly: { type: [number, "null"], description: За неделю (UTC) }
+        usage_monthly: { type: [number, "null"], description: За месяц (UTC) }
+        limit: { type: [number, "null"], description: Лимит ключа; null — без лимита }
+        limit_remaining: { type: [number, "null"], description: Остаток лимита; null — без лимита }
+        limit_reset: { type: [string, "null"], description: "daily / weekly / monthly; null — не сбрасывается" }
+        is_free_tier: { type: boolean }
+    AiCredits:
+      type: object
+      description: Баланс аккаунта OpenRouter, доллары
+      required: [total_credits, total_usage, balance]
+      properties:
+        total_credits: { type: number }
+        total_usage: { type: number }
+        balance: { type: number }
+    AutomationAiSpending:
+      type: object
+      required: [automation_id, automation_name, requests, tokens, cost]
+      properties:
+        automation_id: { type: string, format: uuid }
+        automation_name: { type: string, description: Пусто, если автоматизация удалена }
+        requests: { type: integer }
+        tokens: { type: integer }
+        cost: { type: number, description: Доллары }
+    AiSpending:
+      type: object
+      required: [key, credits, error, fetched_at, month_start, automations_total, automations_requests, automations]
+      properties:
+        key:
+          oneOf:
+            - { $ref: "#/components/schemas/AiKeyUsage" }
+            - { type: "null" }
+        credits:
+          description: null — ключ не может видеть баланс аккаунта
+          oneOf:
+            - { $ref: "#/components/schemas/AiCredits" }
+            - { type: "null" }
+        error: { type: [string, "null"], description: Почему данных OpenRouter нет — текст для пользователя }
+        fetched_at: { type: string, format: date-time }
+        month_start: { type: string, format: date-time, description: Начало месяца (UTC) для automations }
+        automations_total: { type: number, description: Потрачено автоматизациями за месяц, $ }
+        automations_requests: { type: integer }
+        automations:
+          type: array
+          items: { $ref: "#/components/schemas/AutomationAiSpending" }
+      example:
+        key:
+          label: sk-or-v1-abc...xyz
+          usage: 12.3456
+          usage_daily: 0.0042
+          usage_weekly: 0.87
+          usage_monthly: 3.21
+          limit: 20
+          limit_remaining: 7.65
+          limit_reset: monthly
+          is_free_tier: false
+        credits: { total_credits: 50, total_usage: 12.35, balance: 37.65 }
+        error: null
+        fetched_at: "2026-10-22T12:00:00Z"
+        month_start: "2026-10-01T00:00:00Z"
+        automations_total: 2.4321
+        automations_requests: 153
+        automations:
+          - automation_id: a1b2c3d4-0000-4000-8000-000000000001
+            automation_name: Сортировка заявок из Telegram
+            requests: 120
+            tokens: 90000
+            cost: 2.1
+          - automation_id: a1b2c3d4-0000-4000-8000-000000000002
+            automation_name: ""
+            requests: 33
+            tokens: 12000
+            cost: 0.3321
+    TemplateLink:
+      type: object
+      required: [token, path, copies, updated_at]
+      properties:
+        token: { type: string }
+        path: { type: string, description: "Адрес страницы шаблона: /t/<token>" }
+        copies: { type: integer, description: Сколько копий создали по ссылке }
+        updated_at: { type: string, format: date-time, description: Когда сделан снимок }
+    TemplatePreview:
+      type: object
+      required: [token, name, description, author_name, graph, needs, updated_at]
+      properties:
+        token: { type: string }
+        name: { type: string }
+        description: { type: string }
+        author_name: { type: string }
+        graph: { $ref: "#/components/schemas/Graph" }
+        needs: { type: array, items: { type: string }, description: Типы подключений, которые понадобятся }
+        updated_at: { type: string, format: date-time }
+    TemplateCopy:
+      type: object
+      properties:
+        group_id: { type: [string, "null"], format: uuid, description: В эту группу; без него — в личное }
+    DayRuns:
+      type: object
+      required: [day, success, failed]
+      properties:
+        day: { type: string, format: date }
+        success: { type: integer }
+        failed: { type: integer }
+    Attention:
+      type: object
+      required: [automation_id, name, reason, detail]
+      properties:
+        automation_id: { type: string, format: uuid }
+        name: { type: string }
+        reason:
+          type: string
+          enum: [trigger_error, failed_runs, unpublished]
+          description: trigger_error — триггер не работает; failed_runs — ошибки запусков за сутки; unpublished — у включённой неопубликованные правки
+        detail: { type: string, description: Текст для человека }
+    Dashboard:
+      type: object
+      required: [days, runs_total, runs_failed, ai_requests, ai_cost, automations_total, automations_active, attention]
+      properties:
+        days: { type: array, items: { $ref: "#/components/schemas/DayRuns" }, description: 7 дней, старые первыми }
+        runs_total: { type: integer }
+        runs_failed: { type: integer }
+        ai_requests: { type: integer }
+        ai_cost: { type: number, description: Стоимость запросов к ИИ, $ }
+        automations_total: { type: integer }
+        automations_active: { type: integer }
+        attention: { type: array, items: { $ref: "#/components/schemas/Attention" } }
+    AssistantMessage:
+      type: object
+      required: [id, role, content, attachments, created_at]
+      properties:
+        id: { type: integer }
+        role: { type: string, enum: [user, assistant] }
+        content: { type: string }
+        graph:
+          type: [object, "null"]
+          description: Предложенная схема (у ответа ИИ), формат как у черновика
+          additionalProperties: true
+        attachments: { type: array, items: { type: string }, description: Имена приложенных файлов }
+        cost: { type: [number, "null"], description: Стоимость ответа, $ }
+        created_at: { type: string, format: date-time }
+    AssistantProposal:
+      type: object
+      required: [graph, issues]
+      properties:
+        graph: { type: object, additionalProperties: true, description: Схема целиком }
+        issues: { type: array, items: { type: string }, description: Что в ней ещё не так (пусто — всё хорошо) }
+    AiModel:
+      type: object
+      required: [id, name, prompt_price, completion_price, image_input, context_length]
+      properties:
+        id: { type: string, example: openai/gpt-4o-mini }
+        name: { type: string }
+        prompt_price: { type: [number, "null"], description: $ за 1M токенов запроса }
+        completion_price: { type: [number, "null"], description: $ за 1M токенов ответа }
+        image_input: { type: boolean, description: Модель понимает изображения }
+        context_length: { type: [integer, "null"] }

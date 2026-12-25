@@ -1,0 +1,25 @@
+version: 1
+disable_existing_loggers: false
+
+formatters:
+  dynamic:
+    "()": allautimize.core.logger.DynamicFormatter
+
+handlers:
+  default:
+    class: logging.StreamHandler
+    stream: ext://sys.stdout
+    formatter: dynamic
+
+loggers:
+  uvicorn:        {handlers: [default], level: INFO, propagate: false}
+  uvicorn.error:  {handlers: [default], level: INFO, propagate: false}
+  uvicorn.access: {handlers: [default], level: INFO, propagate: false}
+  debug:          {handlers: [default], level: DEBUG, propagate: false}
+  # URL запросов может содержать ключ API (Etherscan apikey=…): секреты в логи не попадают.
+  httpx:          {level: WARNING}
+  httpcore:       {level: WARNING}
+
+root:
+  handlers: [default]
+  level: INFO

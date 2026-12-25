@@ -1,0 +1,61 @@
+# Стенд приёмки (этапы 14, 22, «Сайты»): отдельный проект, своя БД/Redis/RabbitMQ, без опубликованных портов.
+name: afaccept
+
+x-app: &app
+  image: afaccept-app
+  env_file: ./stand.env
+  restart: unless-stopped
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+    mock: { condition: service_started }
+
+services:
+  postgres:
+    image: postgres:16
+    environment: { POSTGRES_USER: af, POSTGRES_PASSWORD: afpass, POSTGRES_DB: af }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U af -d af"], interval: 3s, retries: 20 }
+  redis:
+    image: redis:7
+    command: ["redis-server", "--requirepass", "redispass"]
+  rabbitmq:
+    image: rabbitmq:3-management
+    environment: { RABBITMQ_DEFAULT_USER: af, RABBITMQ_DEFAULT_PASS: rabbitpass }
+    healthcheck: { test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"], interval: 5s, retries: 30 }
+  mock:
+    image: afaccept-app
+    command: ["python", "/stand/mock.py"]
+    volumes: ["./:/stand:ro"]
+    networks:
+      default:
+        aliases: [api.telegram.org, oauth2.googleapis.com, sheets.googleapis.com, openrouter.ai,
+                  apilist.tronscanapi.com, api.trongrid.io, api.etherscan.io, blockchain.info, site.stand]
+  migrate:
+    image: afaccept-app
+    env_file: ./stand.env
+    restart: "no"
+    command: ["sh", "-c", "yoyo apply --batch --database postgresql://af:afpass@postgres:5432/af"]
+    depends_on: { postgres: { condition: service_healthy } }
+  backend:
+    <<: *app
+    command: ["uvicorn", "allautimize.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "5003", "--log-config", "logging.yaml"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+  executor:
+    <<: *app
+    command: ["python", "-m", "allautimize.executor"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      rabbitmq: { condition: service_healthy }
+      mock: { condition: service_started }
+  # Chromium «Действий на сайте»: из внутренней сети ему открыт только мок-сайт site.stand.
+  browser:
+    image: afaccept-browser
+    env_file: ./stand.env
+    environment: { BROWSER__ALLOWED_PRIVATE_HOSTS: '["site.stand"]' }
+    restart: unless-stopped
+    command: ["python", "-m", "allautimize.browser"]
+    shm_size: "512m"
+    depends_on:
+      rabbitmq: { condition: service_healthy }
+      mock: { condition: service_started }

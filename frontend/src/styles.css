@@ -1,0 +1,1600 @@
+/* ───── Фирменный стиль AutoFlow («Чертёж») ───── */
+:root {
+  --af-surface: var(--mantine-color-white);
+  --af-surface-hover: var(--mantine-color-gray-0);
+  --af-grid-minor: rgb(18 60 51 / 0.06);
+  --af-grid-major: rgb(18 60 51 / 0.1);
+}
+[data-mantine-color-scheme="dark"] {
+  --af-surface: var(--mantine-color-dark-7);
+  --af-surface-hover: var(--mantine-color-dark-6);
+  --af-grid-minor: rgb(127 224 184 / 0.05);
+  --af-grid-major: rgb(127 224 184 / 0.1);
+}
+
+/* ───── Темы оформления (data-af-theme на <html>, выбирается в «Настройках») ───── */
+:root {
+  --af-logo-bg: #123c33;
+  --af-logo-ink: #f3ebd3;
+  --af-logo-accent: #7fe0b8;
+  --af-decor: none;
+  --af-decor-size: auto;
+}
+[data-af-theme="dark"] {
+  --af-grid-minor: rgb(255 255 255 / 0.025);
+  --af-grid-major: rgb(255 255 255 / 0.05);
+  --af-logo-bg: #2e2e2e;
+  --af-logo-accent: #91a7ff;
+}
+[data-af-theme="newyear"] {
+  --af-grid-minor: rgb(190 215 255 / 0.035);
+  --af-grid-major: rgb(190 215 255 / 0.07);
+  --af-logo-bg: #1b2c49;
+  --af-logo-accent: #ff6b6b;
+  /* Снег: две редкие россыпи точек разного размера. */
+  --af-decor:
+    radial-gradient(circle, rgb(255 255 255 / 0.22) 1.4px, transparent 2px),
+    radial-gradient(circle, rgb(255 255 255 / 0.12) 1px, transparent 1.6px);
+  --af-decor-size: 140px 140px, 90px 90px;
+}
+[data-af-theme="halloween"] {
+  --af-grid-minor: rgb(255 169 77 / 0.035);
+  --af-grid-major: rgb(255 169 77 / 0.07);
+  --af-logo-bg: #2b2042;
+  --af-logo-accent: #ff922b;
+  /* Тыквенное свечение в углах. */
+  --af-decor:
+    radial-gradient(circle at 100% 0%, rgb(253 126 20 / 0.1), transparent 35%),
+    radial-gradient(circle at 0% 100%, rgb(151 117 250 / 0.1), transparent 35%);
+  --af-decor-size: 100% 100%, 100% 100%;
+}
+
+/* Гирлянда / полоса под шапкой. */
+[data-af-theme="newyear"] .mantine-AppShell-header {
+  border-bottom: 3px solid transparent;
+  border-image: repeating-linear-gradient(90deg, #fa5252 0 14px, #fcc419 14px 28px, #40c057 28px 42px) 1;
+}
+[data-af-theme="halloween"] .mantine-AppShell-header {
+  border-bottom: 3px solid transparent;
+  border-image: repeating-linear-gradient(135deg, #fd7e14 0 12px, #5f3dc4 12px 24px) 1;
+}
+.af-logo-decor,
+.af-accent {
+  color: var(--mantine-primary-color-filled);
+}
+.af-muted {
+  color: var(--mantine-color-dimmed);
+}
+/* Значки меню: неактивный пункт — приглушённый цвет, активный — акцент темы. */
+.mantine-AppShell-navbar .mantine-NavLink-root svg,
+.af-tabbar__item svg {
+  color: var(--mantine-color-dimmed);
+}
+.mantine-AppShell-navbar .mantine-NavLink-root[data-active] svg,
+.af-tabbar__item[data-active] svg {
+  color: var(--mantine-primary-color-filled);
+}
+
+body {
+  background: var(--mantine-color-body);
+}
+
+/* Инженерная сетка, как на логотипе: мелкая клетка 20px и крупная 100px. */
+.af-blueprint,
+.mantine-AppShell-main {
+  background-color: var(--mantine-color-body);
+  background-image:
+    linear-gradient(var(--af-grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--af-grid-major) 1px, transparent 1px),
+    linear-gradient(var(--af-grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--af-grid-minor) 1px, transparent 1px);
+  background-size:
+    100px 100px,
+    100px 100px,
+    20px 20px,
+    20px 20px;
+}
+/* Украшения темы — поверх сетки, не мешая кликам. */
+.af-blueprint,
+.mantine-AppShell-main {
+  position: relative;
+  z-index: 0;
+}
+.af-blueprint::before,
+.mantine-AppShell-main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--af-decor);
+  background-size: var(--af-decor-size);
+}
+/* Холст редактора: те же украшения. */
+.react-flow::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--af-decor);
+  background-size: var(--af-decor-size);
+}
+
+/* ───── Палитра ───── */
+.aa-palette-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-left-width: 4px;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--af-surface);
+  cursor: grab;
+}
+@media (hover: hover) {
+  .aa-palette-item:hover {
+    background: var(--af-surface-hover);
+  }
+}
+.aa-palette-item--trigger {
+  border-left-color: var(--mantine-color-violet-5);
+}
+.aa-palette-item--condition {
+  border-left-color: var(--mantine-color-yellow-5);
+}
+.aa-palette-item--action {
+  border-left-color: var(--mantine-color-mint-4);
+}
+.aa-palette-item--transform {
+  border-left-color: var(--mantine-color-teal-5);
+}
+
+/* ───── Узел схемы ───── */
+.aa-node {
+  position: relative;
+  min-width: 180px;
+  max-width: 240px;
+  padding: 8px 12px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-top-width: 4px;
+  border-radius: 8px;
+  background: var(--af-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
+  font-size: 13px;
+}
+/* Блок, к которому перешли из списка проблем. */
+.aa-node-flash .aa-node {
+  animation: aa-node-flash 0.8s ease-in-out 2;
+}
+@keyframes aa-node-flash {
+  50% {
+    box-shadow: 0 0 0 4px var(--mantine-color-orange-5);
+  }
+}
+.aa-node--trigger {
+  border-top-color: var(--mantine-color-violet-5);
+}
+.aa-node--condition {
+  border-top-color: var(--mantine-color-yellow-5);
+  padding-bottom: 24px;
+}
+.aa-node--action {
+  border-top-color: var(--mantine-color-mint-4);
+}
+.aa-node--transform {
+  border-top-color: var(--mantine-color-teal-5);
+}
+.aa-node--unknown {
+  border-top-color: var(--mantine-color-gray-5);
+  border-style: dashed;
+}
+.aa-node--selected {
+  box-shadow: 0 0 0 2px var(--mantine-primary-color-filled);
+}
+.aa-node--error {
+  border-color: var(--mantine-color-red-6);
+  box-shadow: 0 0 0 2px var(--mantine-color-red-3);
+}
+.aa-node--run-success {
+  background: var(--mantine-color-green-light);
+  border-color: var(--mantine-color-green-6);
+}
+.aa-node--run-failed {
+  background: var(--mantine-color-red-light);
+  border-color: var(--mantine-color-red-6);
+}
+/* Блок ожидания ждёт сообщение или реакцию. */
+.aa-node--run-waiting {
+  background: var(--mantine-color-orange-light);
+  border-color: var(--mantine-color-orange-6);
+}
+.aa-node--run-skipped,
+.aa-node--run-not_reached {
+  opacity: 0.55;
+  background: var(--af-surface-hover);
+}
+.aa-node__category {
+  font-size: 11px;
+  color: var(--mantine-color-dimmed);
+}
+.aa-node__title {
+  font-weight: 600;
+  line-height: 1.3;
+}
+.aa-node__ports {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22px;
+}
+.aa-node__port {
+  position: absolute;
+  bottom: 0;
+  transform: translateX(-50%);
+}
+.aa-node__port span {
+  display: block;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--mantine-color-dimmed);
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+/* Блок с несколькими выходами: под заголовком — строка подписей выходов. */
+.aa-node--multi {
+  max-width: none;
+  padding-bottom: 26px;
+}
+.aa-node__port .react-flow__handle {
+  left: 50%;
+}
+.aa-node .react-flow__handle {
+  width: 10px;
+  height: 10px;
+}
+
+/* ───── Связи ───── */
+.aa-edge--error .react-flow__edge-path {
+  stroke: var(--mantine-color-red-6);
+  stroke-width: 2.5;
+}
+.aa-edge--passed .react-flow__edge-path {
+  stroke: var(--mantine-color-green-6);
+  stroke-width: 2;
+}
+.aa-edge--idle .react-flow__edge-path {
+  stroke: var(--mantine-color-default-border);
+}
+
+.aa-legend {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid;
+}
+.aa-legend--success {
+  background: var(--mantine-color-green-light);
+  border-color: var(--mantine-color-green-6);
+}
+.aa-legend--failed {
+  background: var(--mantine-color-red-light);
+  border-color: var(--mantine-color-red-6);
+}
+.aa-legend--not_reached {
+  background: var(--af-surface-hover);
+  border-color: var(--mantine-color-default-border);
+}
+
+/* ───── Формы @rjsf (тема по умолчанию) в стиле Mantine ───── */
+.aa-rjsf fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.aa-rjsf legend,
+.aa-rjsf .control-label,
+.aa-rjsf label {
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+.aa-rjsf legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+.aa-rjsf .form-group {
+  margin-bottom: 12px;
+}
+.aa-rjsf .field-description {
+  font-size: 12px;
+  color: var(--mantine-color-dimmed);
+  margin: 2px 0 4px;
+}
+.aa-rjsf input.form-control,
+.aa-rjsf textarea.form-control,
+.aa-rjsf select.form-control {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  font: inherit;
+  font-size: var(--mantine-font-size-sm);
+  background: var(--af-surface);
+}
+.aa-rjsf .form-control:focus {
+  outline: none;
+  border-color: var(--mantine-primary-color-filled);
+}
+.aa-rjsf .has-error .form-control {
+  border-color: var(--mantine-color-red-6);
+}
+.aa-rjsf .error-detail {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+  color: var(--mantine-color-red-6);
+  font-size: 12px;
+}
+.aa-rjsf .checkbox label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 400;
+}
+.aa-rjsf .array-item {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+.aa-rjsf .array-item > .col-xs-9 {
+  flex: 1;
+  min-width: 0;
+}
+.aa-rjsf .array-item-toolbox .btn-group {
+  display: flex;
+  gap: 2px;
+}
+.aa-rjsf .btn {
+  border: 1px solid var(--mantine-color-default-border);
+  background: var(--af-surface);
+  border-radius: var(--mantine-radius-sm);
+  padding: 4px 8px;
+  cursor: pointer;
+  font-size: 12px;
+}
+@media (hover: hover) {
+  .aa-rjsf .btn:hover {
+    background: var(--af-surface-hover);
+  }
+}
+.aa-rjsf .btn-add::after {
+  content: "+ Добавить";
+}
+.aa-rjsf .btn-add i,
+.aa-rjsf .array-item-move-up i,
+.aa-rjsf .array-item-move-down i,
+.aa-rjsf .array-item-remove i,
+.aa-rjsf .array-item-copy i {
+  font-style: normal;
+}
+.aa-rjsf .glyphicon-arrow-up::before {
+  content: "↑";
+}
+.aa-rjsf .glyphicon-arrow-down::before {
+  content: "↓";
+}
+.aa-rjsf .glyphicon-remove::before {
+  content: "✕";
+}
+.aa-rjsf .glyphicon-copy::before {
+  content: "⧉";
+}
+.aa-rjsf .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+/* React Flow в тёмной теме: фон холста — та же сетка, рамки в цвет темы. */
+.react-flow {
+  --xy-background-color: var(--mantine-color-body);
+  --xy-controls-button-background-color: var(--af-surface);
+  --xy-controls-button-background-color-hover: var(--af-surface-hover);
+  --xy-controls-button-color: var(--mantine-color-text);
+  --xy-controls-button-border-color: var(--mantine-color-default-border);
+  --xy-minimap-background-color: var(--af-surface);
+  --xy-minimap-mask-background-color: rgb(0 0 0 / 0.25);
+  --xy-minimap-node-background-color: var(--mantine-primary-color-8);
+  --xy-edge-stroke: var(--mantine-color-dimmed);
+  --xy-edge-label-background-color: var(--af-surface);
+  --xy-edge-label-color: var(--mantine-color-text);
+  --xy-handle-background-color: var(--mantine-primary-color-filled);
+}
+.aa-node {
+  color: var(--mantine-color-text);
+}
+
+/* ───── Выбор темы в «Настройках» ───── */
+.af-theme-card {
+  display: block;
+  padding: 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--af-surface);
+}
+@media (hover: hover) {
+  .af-theme-card:hover {
+    background: var(--af-surface-hover);
+  }
+}
+.af-theme-card[data-selected] {
+  border-color: var(--mantine-primary-color-filled);
+  box-shadow: 0 0 0 1px var(--mantine-primary-color-filled);
+}
+.af-theme-card__preview {
+  position: relative;
+  height: 52px;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+}
+.af-theme-card__panel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 28%;
+}
+.af-theme-card__node {
+  position: absolute;
+  left: 40%;
+  top: 12px;
+  width: 34%;
+  height: 22px;
+  border-radius: 4px;
+  border-top: 4px solid;
+  background: rgb(255 255 255 / 0.12);
+}
+.af-theme-card__button {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 26px;
+  height: 10px;
+  border-radius: 3px;
+}
+.af-theme-card__decor {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+  color: rgb(255 255 255 / 0.75);
+}
+.aa-palette-item[data-disabled] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ───── Пометки блоков: проблема в схеме и отличия версий ───── */
+.aa-node--mark-warn {
+  border-color: var(--mantine-color-orange-5);
+  box-shadow: 0 0 0 2px rgb(253 126 20 / 0.35);
+}
+.aa-node--mark-changed {
+  border-color: var(--mantine-color-yellow-5);
+  box-shadow: 0 0 0 2px rgb(250 176 5 / 0.35);
+}
+.aa-node--mark-added {
+  border-color: var(--mantine-color-green-6);
+  box-shadow: 0 0 0 2px rgb(64 192 87 / 0.35);
+}
+.aa-node--mark-removed {
+  border-style: dashed;
+  border-color: var(--mantine-color-red-6);
+  opacity: 0.8;
+}
+.aa-legend--changed {
+  border-color: var(--mantine-color-yellow-5);
+}
+.aa-legend--added {
+  border-color: var(--mantine-color-green-6);
+}
+.aa-legend--removed {
+  border-color: var(--mantine-color-red-6);
+  border-style: dashed;
+}
+
+/* ───── Список версий ───── */
+.af-version-item {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--af-surface);
+}
+@media (hover: hover) {
+  .af-version-item:hover {
+    background: var(--af-surface-hover);
+  }
+}
+.af-version-item[data-selected] {
+  border-color: var(--mantine-primary-color-filled);
+}
+
+/* ───── Список проблем схемы ───── */
+.af-problem {
+  display: block;
+  width: 100%;
+  padding: 6px 8px;
+  border-left: 3px solid var(--mantine-color-orange-5);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--af-surface);
+}
+@media (hover: hover) {
+  .af-problem:hover:not(:disabled) {
+    background: var(--af-surface-hover);
+  }
+}
+.af-mobile-fabs {
+  z-index: 5;
+}
+
+/* ───── Нижняя панель вкладок на телефоне ───── */
+.af-tabbar {
+  background: var(--af-surface);
+}
+.af-tabbar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 100%;
+  min-width: 0;
+  color: var(--mantine-color-dimmed);
+}
+.af-tabbar__item[data-active] {
+  color: var(--mantine-color-text);
+  background: var(--mantine-primary-color-light);
+}
+
+/* ───── Календарь периода (в цветах темы) ───── */
+.af-daterange__day {
+  height: 34px;
+  border-radius: var(--mantine-radius-sm);
+  text-align: center;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-text);
+}
+@media (hover: hover) {
+  .af-daterange__day:hover {
+    background: var(--af-surface-hover);
+  }
+}
+.af-daterange__day[data-outside] {
+  color: var(--mantine-color-dimmed);
+  opacity: 0.6;
+}
+.af-daterange__day[data-today] {
+  box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+}
+.af-daterange__day[data-in-range] {
+  background: var(--mantine-primary-color-light);
+  border-radius: 0;
+}
+.af-daterange__day[data-edge] {
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+  border-radius: var(--mantine-radius-sm);
+}
+
+/* ───── Таблицы на телефоне — карточками ───── */
+@media (max-width: 48em) {
+  .af-cards thead {
+    display: none;
+  }
+  .af-cards,
+  .af-cards tbody,
+  .af-cards tr,
+  .af-cards td {
+    display: block;
+    width: 100%;
+  }
+  .af-cards tr {
+    position: relative;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--mantine-color-default-border);
+    border-radius: var(--mantine-radius-md);
+    background: var(--af-surface);
+  }
+  .af-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 3px 0 !important;
+    border: 0 !important;
+    text-align: right;
+  }
+  .af-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    color: var(--mantine-color-dimmed);
+    font-size: var(--mantine-font-size-xs);
+    text-align: left;
+  }
+  .af-cards tr {
+    display: flex;
+    flex-direction: column;
+  }
+  .af-cards td[data-primary] {
+    order: -1;
+    display: block;
+    padding-right: 40px !important;
+    text-align: left;
+  }
+  .af-cards td[data-actions] {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: auto;
+  }
+}
+
+/* ───── Экран запуска: схема + шаги; на телефоне — друг под другом ───── */
+.af-split-page {
+  height: calc(100dvh - var(--app-shell-header-height, 56px));
+}
+.af-split {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.af-split__main {
+  flex: 1;
+  min-width: 0;
+}
+.af-split__side {
+  width: 380px;
+  flex-shrink: 0;
+}
+@media (max-width: 48em) {
+  .af-split-page {
+    height: auto;
+  }
+  .af-split {
+    flex-direction: column;
+  }
+  .af-split__main {
+    height: 45vh;
+  }
+  .af-split__side {
+    width: 100%;
+    border-left: 0 !important;
+    border-top: 1px solid var(--mantine-color-default-border);
+  }
+}
+
+/* Настройки: две колонки на всю ширину, верх и низ колонок совпадают. */
+.af-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--mantine-spacing-md);
+  align-items: stretch;
+}
+.af-settings__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-md);
+  min-width: 0;
+}
+.af-settings__grow {
+  flex: 1;
+}
+@media (max-width: 75em) {
+  .af-settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.af-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--mantine-spacing-xs);
+}
+@media (max-width: 48em) {
+  .af-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .af-stats > :last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+}
+.af-stat__label {
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* Шпаргалка: подпись слева, клавиши выровнены по правому краю одной колонкой. */
+.af-hotkeys {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--mantine-spacing-md);
+  row-gap: 4px;
+  align-items: center;
+}
+.af-hotkeys__row {
+  display: contents;
+}
+.af-hotkeys .mantine-Kbd-root {
+  justify-self: end;
+  min-width: 96px;
+  text-align: center;
+}
+/* Неактивная кнопка остаётся кнопкой: рамка видна, текст приглушён. */
+.af-framed-btn:disabled,
+.af-framed-btn[data-disabled] {
+  background: transparent;
+  border: 1px solid var(--mantine-color-default-border);
+  color: var(--mantine-color-dimmed);
+  opacity: 0.7;
+}
+
+.af-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--mantine-spacing-xs);
+}
+/* Превью светлой темы: панель и блок видны на светлом фоне. */
+.af-theme-card__preview {
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.06);
+}
+[data-mantine-color-scheme="light"] .af-theme-card__node {
+  background: rgb(0 0 0 / 0.08);
+}
+/* Белая тема: фон чуть темнее карточек, чтобы они не сливались. */
+:root[data-af-theme="light"][data-mantine-color-scheme="light"] {
+  --mantine-color-body: #f3f6f4;
+}
+[data-mantine-color-scheme="light"] .react-flow {
+  --xy-minimap-mask-background-color: rgb(0 0 0 / 0.06);
+}
+
+/* ───── Подключения: развёрнутая строка «поле — значение» ───── */
+@media (hover: hover) {
+  .af-cred-details:hover {
+    background: transparent !important;
+  }
+}
+.af-facts {
+  display: grid;
+  grid-template-columns: minmax(120px, 200px) 1fr;
+  gap: 8px 16px;
+  align-items: baseline;
+  padding: 4px 0 4px 34px;
+}
+.af-fact__value {
+  min-width: 0;
+}
+@media (max-width: 48em) {
+  .af-cards tr.af-cred-details {
+    margin-top: -6px;
+  }
+  .af-cards tr.af-cred-details td {
+    display: block;
+  }
+  .af-facts {
+    grid-template-columns: 1fr;
+    gap: 2px;
+    padding-left: 0;
+  }
+  .af-fact__value {
+    margin-bottom: 6px;
+  }
+}
+
+/* ───── Мастер подключения ───── */
+.af-wizard-type {
+  display: block;
+  padding: 10px 12px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+}
+@media (hover: hover) {
+  .af-wizard-type:hover {
+    background: var(--mantine-color-default-hover);
+  }
+}
+.af-wizard-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.af-wizard-steps > li[data-state="todo"] {
+  opacity: 0.6;
+}
+.af-wizard-step__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 0;
+}
+.af-wizard-step__body {
+  margin-left: 32px;
+  padding: 4px 0 8px;
+}
+.af-dropzone {
+  display: flex;
+  justify-content: center;
+  padding: 24px 12px;
+  border: 2px dashed var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  cursor: pointer;
+  text-align: center;
+}
+@media (hover: hover) {
+  .af-dropzone:hover,
+  .af-dropzone:focus-visible {
+    border-color: var(--mantine-primary-color-filled);
+    outline: none;
+  }
+}
+.af-dropzone[data-error] {
+  border-color: var(--mantine-color-red-6);
+}
+.af-big-email {
+  padding: 10px 12px;
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-default-hover);
+  justify-content: space-between;
+}
+
+/* ───── Блок без подключения: подсказка вместо ошибки ───── */
+.aa-node__missing {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--mantine-radius-sm);
+  background: var(--mantine-color-yellow-light);
+  color: var(--mantine-color-yellow-light-color);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .aa-node__missing:hover {
+    background: var(--mantine-color-yellow-light-hover);
+  }
+}
+
+/* ───── Движение ───── */
+:root {
+  --af-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --af-ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --af-fast: 120ms;
+  --af-base: 200ms;
+}
+@keyframes af-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes af-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+@keyframes af-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes af-edge-flow {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+@keyframes af-run-flash {
+  from {
+    box-shadow: 0 0 0 6px var(--af-flash-color);
+  }
+}
+
+/* Смена экрана (Layout: key={pathname}). */
+.af-page {
+  animation: af-fade-up var(--af-base) var(--af-ease-out);
+}
+
+/* Узел схемы: стили на .aa-node (внутренний элемент), не на .react-flow__node — его transform
+   задаёт позицию на холсте. */
+.aa-node {
+  animation: af-pop-in var(--af-base) var(--af-ease-out);
+  transition:
+    transform var(--af-fast) var(--af-ease-out),
+    box-shadow var(--af-fast) var(--af-ease-out),
+    background-color var(--af-base) var(--af-ease-out),
+    border-color var(--af-base) var(--af-ease-out),
+    opacity var(--af-base) var(--af-ease-out);
+}
+@media (hover: hover) {
+  .aa-node:hover {
+    transform: translateY(-1px);
+  }
+}
+/* Тень при наведении — у обычных узлов; у выделенного остаётся кольцо, у ошибок и отметок — их подсветка. */
+@media (hover: hover) {
+  .aa-node:not(.aa-node--error):not(.aa-node--selected):not([class*="aa-node--mark-"]):hover {
+    box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
+  }
+}
+@media (hover: hover) {
+  .aa-node--selected:not(.aa-node--error):hover {
+    box-shadow:
+      0 0 0 2px var(--mantine-primary-color-filled),
+      0 4px 12px rgb(0 0 0 / 0.18);
+  }
+}
+.react-flow__node.dragging .aa-node {
+  transform: scale(1.02);
+  box-shadow: 0 8px 20px rgb(0 0 0 / 0.25);
+}
+/* Итог шага в запуске — вспышка обводки. */
+.aa-node--run-success {
+  --af-flash-color: rgb(64 192 87 / 0.35);
+  animation: af-run-flash 600ms var(--af-ease-out);
+}
+.aa-node--run-failed {
+  --af-flash-color: rgb(250 82 82 / 0.4);
+  animation: af-run-flash 600ms var(--af-ease-out);
+}
+/* Точки подключения: крупнее при наведении, сдвиг React Flow (translate) сохраняется. */
+.aa-node .react-flow__handle {
+  transition: transform var(--af-fast) var(--af-ease-out);
+}
+@media (hover: hover) {
+  .aa-node .react-flow__handle-bottom:hover {
+    transform: translate(-50%, 50%) scale(1.4);
+  }
+}
+@media (hover: hover) {
+  .aa-node .react-flow__handle-top:hover,
+  .aa-node .react-flow__handle-left:hover {
+    transform: translate(-50%, -50%) scale(1.4);
+  }
+}
+@media (hover: hover) {
+  .aa-node .react-flow__handle-right:hover {
+    transform: translate(50%, -50%) scale(1.4);
+  }
+}
+/* Путь запуска «течёт». */
+.aa-edge--passed .react-flow__edge-path {
+  stroke-dasharray: 6 4;
+  animation: af-edge-flow 0.8s linear infinite;
+}
+/* Палитра блоков. */
+.aa-palette-item {
+  transition:
+    transform var(--af-fast) var(--af-ease-out),
+    box-shadow var(--af-fast) var(--af-ease-out),
+    background-color var(--af-fast) var(--af-ease-out);
+}
+@media (hover: hover) {
+  .aa-palette-item:not([data-disabled]):hover {
+    transform: translateX(2px);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  }
+}
+.aa-palette-item:not([data-disabled]):active {
+  transform: scale(0.98);
+}
+
+.af-swap {
+  animation: af-fade var(--af-base) var(--af-ease-out);
+}
+.af-empty {
+  animation: af-fade-up 320ms var(--af-ease-out);
+}
+/* Шаги запуска появляются по очереди (StepsList: --af-i). */
+.af-stagger {
+  animation: af-fade-up 260ms var(--af-ease-out) both;
+  animation-delay: calc(var(--af-i, 0) * 40ms);
+}
+.mantine-Button-root:active:not(:disabled),
+.mantine-ActionIcon-root:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ── Чипы данных из прошлых блоков (features/data-chips) ── */
+.aa-chip-input.form-control {
+  min-height: 36px;
+  height: auto;
+  padding: 5px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--af-surface);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 24px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.aa-chip-input:focus {
+  outline: none;
+  border-color: var(--mantine-primary-color-filled);
+}
+.aa-chip-input[aria-invalid="true"] {
+  border-color: var(--mantine-color-red-6);
+}
+.aa-chip-input[aria-disabled="true"] {
+  opacity: 0.7;
+  cursor: default;
+}
+.aa-chip-input[data-empty]::before {
+  content: attr(data-placeholder);
+  color: var(--mantine-color-placeholder);
+  pointer-events: none;
+}
+.aa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: 0 1px;
+  padding: 0 4px 0 6px;
+  border-radius: 999px;
+  background: var(--mantine-primary-color-light);
+  color: var(--mantine-primary-color-light-color);
+  font-size: 12px;
+  line-height: 20px;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+.aa-chip--unknown {
+  background: var(--mantine-color-orange-light);
+  color: var(--mantine-color-orange-light-color);
+  font-family: var(--mantine-font-family-monospace);
+}
+.aa-chip__label {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aa-chip__source {
+  opacity: 0.75;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aa-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  cursor: pointer;
+  opacity: 0.6;
+  font-size: 14px;
+  line-height: 1;
+}
+@media (hover: hover) {
+  .aa-chip__remove:hover {
+    opacity: 1;
+    background: var(--mantine-primary-color-light-hover);
+  }
+}
+.aa-data-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: var(--mantine-radius-sm);
+  cursor: pointer;
+}
+@media (hover: hover) {
+  .aa-data-item[data-active],
+  .aa-data-item:hover {
+    background: var(--mantine-color-default-hover);
+  }
+}
+.aa-data-item__icon {
+  flex-shrink: 0;
+  width: 18px;
+  text-align: center;
+}
+.aa-data-item__label {
+  flex: 1;
+  min-width: 0;
+}
+.aa-data-item__sample {
+  flex-shrink: 1;
+  max-width: 45%;
+  font-family: var(--mantine-font-family-monospace);
+}
+
+/* ───── Триггер: список чатов ───── */
+.af-chat-item {
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-sm);
+  background: var(--af-surface);
+}
+
+/* ───── Связи: что по ним идёт (этап 3) ───── */
+.aa-node__takes {
+  max-width: 240px;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--mantine-color-dimmed);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aa-edge-label {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  pointer-events: all;
+  font-size: 11px;
+  line-height: 18px;
+}
+.aa-edge-label__port,
+.aa-edge-label__data {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  padding: 0 6px;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: 999px;
+  background: var(--af-surface);
+  color: var(--mantine-color-text);
+  white-space: nowrap;
+}
+.aa-edge-label__port {
+  font-weight: 600;
+}
+.aa-edge-label__data {
+  cursor: help;
+}
+.aa-edge-label__data[data-dim] {
+  border-style: dashed;
+  color: var(--mantine-color-dimmed);
+}
+.aa-edge-label__data:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+}
+.aa-edge-label__item {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+}
+.aa-edge-label__text {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.aa-edge-label__more {
+  color: var(--mantine-color-dimmed);
+}
+
+/* ───── Формы блоков по типу (ТЗ «блоки редактора», этап А) ───── */
+.aa-node__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.aa-node__icon {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+}
+.aa-node__head .aa-node__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aa-node__id {
+  margin-left: auto;
+  font-size: 10px;
+  color: var(--mantine-color-dimmed);
+  font-family: var(--mantine-font-family-monospace);
+}
+.aa-node__summary {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--mantine-color-dimmed);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.aa-node__summary--empty {
+  font-style: italic;
+}
+/* Запуск — «таблетка», толще рамка, без входа сверху. */
+.aa-node--shape-trigger {
+  border-radius: 999px;
+  border-width: 2px;
+  border-top-width: 2px;
+  border-color: var(--mantine-color-violet-5);
+  padding: 8px 20px 10px;
+}
+.aa-node--shape-trigger .aa-node__icon {
+  color: var(--mantine-color-violet-5);
+}
+/* Действие — прямоугольник 8 px, цвет по сервису задаёт значок. */
+.aa-node--shape-action {
+  border-top-width: 1px;
+  border-left: 4px solid var(--mantine-color-mint-4);
+}
+/* Условие — ромб: рисует SVG позади текста, у самого блока рамки нет. */
+.aa-node--shape-condition {
+  min-width: 220px;
+  min-height: 104px;
+  padding: 26px 46px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+.aa-node--shape-condition .aa-node__head {
+  justify-content: center;
+}
+.aa-node__diamond {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  overflow: visible;
+}
+.aa-node__diamond polygon {
+  fill: var(--af-surface);
+  stroke: var(--mantine-color-yellow-5);
+  stroke-width: 2px;
+}
+.aa-node--shape-condition.aa-node--selected {
+  box-shadow: none;
+}
+.aa-node--shape-condition.aa-node--selected .aa-node__diamond polygon {
+  stroke: var(--mantine-primary-color-filled);
+  stroke-width: 3px;
+}
+.aa-node--shape-condition.aa-node--error .aa-node__diamond polygon {
+  stroke: var(--mantine-color-red-6);
+}
+.aa-node--shape-condition.aa-node--run-success .aa-node__diamond polygon {
+  fill: var(--mantine-color-green-light);
+  stroke: var(--mantine-color-green-6);
+}
+.aa-node--shape-condition.aa-node--run-failed .aa-node__diamond polygon {
+  fill: var(--mantine-color-red-light);
+  stroke: var(--mantine-color-red-6);
+}
+.aa-node--shape-condition[class*="aa-node--mark-"] {
+  box-shadow: none;
+}
+.aa-node__side {
+  position: absolute;
+  top: calc(50% - 22px);
+  font-size: 11px;
+  font-weight: 600;
+}
+.aa-node__side--true {
+  left: 2px;
+  color: var(--mantine-color-green-6);
+}
+.aa-node__side--false {
+  right: 2px;
+  color: var(--mantine-color-red-6);
+}
+.aa-node .react-flow__handle.aa-port--true {
+  background: var(--mantine-color-green-6);
+}
+.aa-node .react-flow__handle.aa-port--false {
+  background: var(--mantine-color-red-6);
+}
+/* Ожидание — пунктир и часы; пока блок ждёт в запуске, рамка «бежит». */
+.aa-node--shape-wait {
+  border-style: dashed;
+  border-top-width: 1px;
+  border-color: var(--mantine-color-orange-5);
+}
+.aa-node--shape-wait.aa-node--run-waiting {
+  animation: aa-wait-run 1.2s linear infinite;
+}
+@keyframes aa-wait-run {
+  50% {
+    border-color: var(--mantine-color-orange-2);
+  }
+}
+/* Данные и математика — компактная плашка. */
+.aa-node--shape-data {
+  min-width: 150px;
+  padding: 4px 10px;
+  border-top-width: 1px;
+  border-color: var(--mantine-color-teal-5);
+  border-radius: 6px;
+}
+.aa-node--shape-data .aa-node__summary {
+  margin-top: 0;
+}
+/* ИИ — двойная левая кромка и искра. */
+.aa-node--shape-ai {
+  border-top-width: 1px;
+  border-left: 6px double var(--mantine-color-grape-5);
+}
+.aa-node--shape-ai .aa-node__icon {
+  color: var(--mantine-color-grape-5);
+}
+/* Завершить — круг, без выхода. */
+.aa-node--shape-stop {
+  min-width: 96px;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border-top-width: 1px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+}
+
+/* ───── Палитра: группы и значки форм ───── */
+.aa-palette-group__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 4px;
+  border-radius: var(--mantine-radius-sm);
+}
+@media (hover: hover) {
+  .aa-palette-group__head:hover {
+    background: var(--af-surface-hover);
+  }
+}
+.aa-palette-group__icon {
+  flex: none;
+  color: var(--mantine-color-dimmed);
+  width: 18px;
+  text-align: center;
+}
+.aa-palette-group__chevron {
+  transition: transform 150ms ease;
+  color: var(--mantine-color-dimmed);
+}
+.aa-palette-group__chevron[data-open] {
+  transform: rotate(90deg);
+}
+.aa-palette-group[data-grey] .aa-palette-group__head {
+  opacity: 0.55;
+}
+/* Только название блока: строка в одну линию, описание — подсказкой при наведении. */
+.aa-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+}
+.aa-palette-item__body {
+  min-width: 0;
+  flex: 1;
+}
+.aa-shape-icon {
+  flex: none;
+  width: 16px;
+  height: 12px;
+  border: 1.5px solid var(--mantine-color-dimmed);
+  border-radius: 3px;
+}
+.aa-shape-icon--trigger {
+  border-radius: 999px;
+  border-color: var(--mantine-color-violet-5);
+}
+.aa-shape-icon--condition {
+  width: 11px;
+  height: 11px;
+  margin: 4px 2px 0;
+  transform: rotate(45deg);
+  border-radius: 1px;
+  border-color: var(--mantine-color-yellow-5);
+}
+.aa-shape-icon--wait {
+  border-style: dashed;
+  border-color: var(--mantine-color-orange-5);
+}
+.aa-shape-icon--data {
+  height: 7px;
+  margin-top: 6px;
+  border-color: var(--mantine-color-teal-5);
+}
+.aa-shape-icon--ai {
+  border-left: 4px double var(--mantine-color-grape-5);
+}
+.aa-shape-icon--stop {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+.aa-shape-icon--note {
+  border-color: var(--mantine-color-yellow-6);
+  background: var(--mantine-color-yellow-light);
+  border-bottom-right-radius: 6px;
+}
+
+/* ───── Заметка на холсте ───── */
+.aa-note {
+  width: 100%;
+  height: 100%;
+  min-width: 140px;
+  min-height: 80px;
+  padding: 8px 10px;
+  border: 1px solid var(--mantine-color-yellow-6);
+  border-radius: 4px 4px 14px 4px;
+  background: var(--mantine-color-yellow-light);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+  font-size: 13px;
+}
+.aa-note[data-selected] {
+  box-shadow: 0 0 0 2px var(--mantine-primary-color-filled);
+}
+.aa-note textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--mantine-color-text);
+  font: inherit;
+}
+
+/* Совместная правка: курсоры других участников и подпись у блока, который они выделили или правят. */
+.af-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  z-index: 1000;
+  transition: transform 80ms linear;
+}
+.af-cursor__name,
+.af-remote-label {
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.af-cursor__name {
+  position: absolute;
+  left: 14px;
+  top: 14px;
+}
+.af-remote-label {
+  position: absolute;
+  top: -20px;
+  left: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ───── iPhone / Safari (ТЗ «удобство», п. 8) ───── */
+/* Safari увеличивает страницу при фокусе поля со шрифтом меньше 16 px — на тач-экранах поля 16 px. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .mantine-Input-input,
+  .mantine-Textarea-input,
+  .mantine-Select-input {
+    font-size: 16px !important;
+  }
+}
+/* Вырез и «полоска домой»: шапка, нижние вкладки и меню не уходят под системные зоны. */
+.mantine-AppShell-header {
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+.mantine-AppShell-footer {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.mantine-AppShell-navbar {
+  padding-left: max(var(--mantine-spacing-xs), env(safe-area-inset-left));
+}
+/* Холст: жесты — схеме, а не странице (щипок не увеличивает сайт, страница не «пружинит»). */
+.react-flow {
+  touch-action: none;
+}
+body.af-editor-open {
+  overscroll-behavior: none;
+}
+/* Долгое нажатие на блок не выделяет текст и не открывает меню «Скопировать». */
+.aa-node,
+.aa-palette-item {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* Нижние панели с полями не прячутся под клавиатурой: высота — видимая часть экрана. */
+.mantine-Drawer-content {
+  max-height: var(--af-visible-height, 100dvh);
+}
+
+/* «?» у блока в палитре → его страница в Docs; видно при наведении (на телефоне — всегда). */
+.aa-palette-row {
+  position: relative;
+}
+.aa-palette-help {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--mantine-color-default-border);
+  background: var(--af-surface);
+  color: var(--mantine-color-dimmed);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .aa-palette-help {
+    opacity: 0;
+    transition: opacity var(--af-fast, 120ms);
+  }
+  .aa-palette-row:hover .aa-palette-help,
+  .aa-palette-help:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* Легенда мини-графика дашборда. */
+.af-legend-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
